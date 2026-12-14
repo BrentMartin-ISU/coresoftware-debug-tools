@@ -35,6 +35,7 @@
 #include <fun4all/Fun4AllDstOutputManager.h>
 #include <fun4all/Fun4AllInputManager.h>
 #include <fun4all/Fun4AllRunNodeInputManager.h>
+#include <fun4all/Fun4AllReturnCodes.h>  // csdebug: an aborted run exits 1
 #include <fun4all/Fun4AllServer.h>
 #include <fun4all/Fun4AllUtils.h>
 
@@ -271,7 +272,8 @@ void Fun4All_CaloJetProductionYear3(
   // run & exit ---------------------------------------------------------------
 
   // run4all
-  se->run(nEvents);
+  // csdebug: kept so an aborted run exits 1; -1 (the input used up) and 0 (nEvents reached) are a full run
+  const int csdebugRunStatus = se->run(nEvents);
   se->End();
 
   // if needed, save QA output
@@ -314,7 +316,7 @@ void Fun4All_CaloJetProductionYear3(
 
   // announce end and exit
   std::cout << "Jets are done!" << std::endl;
-  gSystem->Exit(0);
+  gSystem->Exit(csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN ? 1 : 0);  // csdebug
 
 }
 

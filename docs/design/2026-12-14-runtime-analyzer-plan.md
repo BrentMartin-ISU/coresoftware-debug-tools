@@ -23,7 +23,7 @@ macros.
 
 ## Status and rules for the implementer (read first; updated 2026-12-14)
 
-**Done:** Tasks 2, 3, 4a and F (F1–F15). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
+**Done:** Tasks 1, 2, 3, 4a, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
 `run.py`, `canary.cc`, `csdebug_assert.h`, `assert_handler.cc`), `chains/kfp/` and `chains/jets/`. **Where this
 plan's text for a done task differs from the code, the code wins**: it was changed on purpose (F1–F15, Task 2 built
 without a `[modules]` table, and Brent's additions below). Read those files and `audit/known-issues.md` (its runtime
@@ -44,8 +44,9 @@ sections) before starting; do not rebuild them.
   `jetbackground`. It is the target for the first real bug: `StreakSidebandFilter.cc:83`, which the assertions
   should report on beam-background events.
 
-**Left, in this order:** Task 1 → Task 4 → Task 5 → Task 6. Task 1's sample text follows the real report shapes
-(its Step 0), including the assertion reports.
+**Left, in this order:** Task 4 → Task 5 → Task 6. Task 4 wires `report.py` (Task 1) into `csdebug runtime`: read
+the logs, `quiet`, `group` with `Roots(checkout resolved, checked packages, layout.header_owners(...))`, then print
+the rows and the quieted counts by rule name.
 
 **Rules:**
 - Never commit. End each task with its files staged by path (`git add -- <paths>`); Brent reviews the staged diff in
@@ -61,8 +62,7 @@ sections) before starting; do not rebuild them.
   say so rather than claim it works.
 - Python 3.12 standard library only; no new dependencies.
 - Tests on the cluster: source the stack's `sphenix_setup.sh -n <release>`, then `unset PYTHONPATH` (the stack's
-  breaks pytest's start), then activate `.venv`. `test_timeout_stops_the_whole_step` fails there until its child env
-  passes `LD_LIBRARY_PATH` (see `audit/known-issues.md`).
+  breaks pytest's start), then activate `.venv`.
 - Type check before staging too: `.venv/bin/basedpyright` (settings in `pyrightconfig.json`); 0 errors.
 
 **Later, not in this plan:** building in RAM to cut disk writes (see the design's Non-goals). Keep every build
@@ -216,6 +216,46 @@ reading, and by the first cluster run.
 - [x] **G9–G10** `chains/kfp/Fun4All_HF.C`: run species and list grouping read the file name only.
 - [x] **G11–G12** `chains/kfp/HF_selections.C`: an existing output folder is accepted on rerun; a produced file is
   moved whenever it exists (not only when readable). Not done: keeping an earlier failed attempt's files apart.
+
+**Task 1, done 2026-12-14** (`csdebug/runtime/report.py`, `tests/test_runtime_report.py`, `tests/data/ubsan-sample.txt`,
+made-up paths in the real shape). Rulings, where it differs from the task text below:
+- **Noise is counted, not dropped:** `quiet(reports) -> (kept, Counter[rule name])`, rules in `report.NOISE`: the
+  canary, and `phool getClass cast` (`getClass.h` static_casts every I/O node to `PHIODataNode<TObject>` on purpose;
+  the vptr check reports that cast and the member call after it at every `getClass` of an I/O node). A new noise rule needs a reason in its `why`.
+- **Placement is general, not only for assertions:** a report outside every checked package lands at its first frame
+  in one (a null pointer used inside a release header is the caller's). Assertions always skip their own location.
+- **Also normalised:** `load of value N` (the garbage read changes run to run).
+- **Frames:** `in <null> (module+0x...)`, `(<unknown module>)` with no `in`, and a trailing `(BuildId: ...)` parse;
+  the vptr check's memory dump and notes are skipped. `<null>` frames are not named with `addr2line` yet.
+- **Assertion placement is one frame short:** `assert_handler.cc` prints only the innermost name of each return
+  address, so an accessor inlined into the call site hides the call site's own line (the jets run placed the streak
+  read at `BeamBackgroundFilterAndQA.cc:362`, the virtual call, not `StreakSidebandFilter.cc:103`). Not fixed; two
+  ways: `addr2line -i` when the logs are read (`audit/known-issues.md`), or print every frame
+  `__sanitizer_symbolize_pc` writes (compiler-rt writes the inlined chain as NUL-separated strings; unchecked for the
+  stack's GCC 14 libsanitizer). When it is fixed, the jetbackground audit entry's file moves (an orphan then says so).
+
+**CodeRabbit's third review of PR #4 (2026-12-14), on d8e0f8d:**
+- [x] **H1** both macros: a run aborted by a module (`ABORTRUN`) exited 0. CodeRabbit's fix (exit 1 on any nonzero
+  `run()`) was wrong: `run()` returns -1 when the input is used up, so every full run (`nEvents = 0`) would exit 1
+  (checked blind by a second reader). Applied: exit 1 only on `Fun4AllReturnCodes::ABORTRUN`.
+- [x] **H2** `assert_handler.cc`: the dedupe key was one return address, so with an out-of-line accessor (-O0) every
+  call site through it shared one report. Key now the two return addresses above the handler.
+- [x] **H3** `layout._makefile`: a `#` comment's words were read as library names. Comments are cut after joining
+  continuations, as make does. Test: `test_libraries_ignore_makefile_comments`.
+- [x] **H4** `layout._sources`, `sweep.packages`: a checkout under a hidden folder (`/tmp/.work/co`) had every file
+  skipped. Hidden folders are now checked inside the checkout only. Tests: `test_differing_headers_under_a_hidden_ancestor`,
+  `test_packages_under_a_hidden_ancestor`.
+- [x] **H5** `run.main`: the run folder, `root.log`, a missing `root.exe` and the log reads gave a traceback; now
+  exit 2 with the error. Test: `test_run_stage_errors_exit_2`.
+- [x] **H6** `requirements-dev.txt`: the Node wheel basedpyright needs has macOS 13 and later only. README says so.
+- [x] **H7** `test_timeout_stops_the_whole_step`: its child env now passes `LD_LIBRARY_PATH` (the cluster's Python
+  needs it to start).
+- [x] **H8** (architecture) a second run sharing the install: already fixed by G4 (the lock is held through the ROOT
+  run) and G1 (Ctrl-C stops the build step).
+- [x] **H9** (architecture) paths written into `config.site` (shell source): `write_site` refuses a path with `"`,
+  `$`, a backquote, a backslash or a newline. Test: `test_site_refuses_shell_text_in_paths`.
+- [x] **H10** (architecture) two runs in one second sharing a run folder: not possible under G4's lock; a clash
+  would now exit 2 (H5).
 
 ---
 

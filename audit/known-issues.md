@@ -69,9 +69,6 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
   `--copies`, but `libpython3.13.so.1.0` stays in the stack, so `.venv/bin/python` (and `pytest`, `csdebug`) fail with
   "cannot open shared object file" in a fresh shell. Do: source `sphenix_setup.sh -n <release>` first. Fix: say so in
   the README's Tests section and in `install.py`'s closing lines, or set the library path in the venv's activate.
-  The same cause fails `tests/test_runtime_build.py::test_timeout_stops_the_whole_step` on the cluster: it runs
-  `sys.executable` with `{"PATH": ...}` only, so the child exits 127 (no libpython) instead of timing out. Fix: pass
-  `LD_LIBRARY_PATH` through in that env.
 - **The stack's `PYTHONPATH` breaks pytest in the venv.** Once the stack is sourced, its `site-packages` comes before
   the venv's, and `python -m pytest` dies at start loading the `pytest11` entry point `platformdirs.pytest_plugin`
   (`ModuleNotFoundError`), so no test runs. Do: `unset PYTHONPATH` after sourcing the stack (the fast suite then
@@ -97,6 +94,7 @@ on (see the design, "Next" item 1). Open:
 - **A report's own location is the libstdc++ header,** not the package: `.../c++/14.2.0/array:208:1: runtime error:
   libstdc++ assertion ...`. The line in the package is the first frame inside it. A report parser that groups by the
   report line puts every assertion in "outside"; it has to take the first frame in a checked package instead.
+  Done 2026-12-14: `csdebug/runtime/report.py` does (Task 1).
 - **Frames in package libraries are not named in the log.** UBSan's symbolizer has started before they load, so their
   frames read `<null> (libjetbackground.so+0x1199)`. `addr2line -f -C -i -e <library> <offset - 1>` names them,
   inlined callers included (checked: it gives the package line under `std::array::operator[]`). Fix: symbolise those
@@ -113,3 +111,6 @@ on (see the design, "Next" item 1). Open:
   member call: the node is a `PHIODataNode<PHObject>` cast to `PHIODataNode<T>`). The framework's own pattern, from a
   release header, so it repeats in each checked package and buries the rest. Decide: a UBSan suppression for
   `getClass.h` (`suppressions=` in `UBSAN_OPTIONS`) or `-fno-sanitize=vptr`, or report it once as a framework finding.
+  Done 2026-12-14, the report side: `report.quiet` counts them under the rule `phool getClass cast` (only those two
+  messages, at `getClass.h`, for a `PHDataNode`/`PHIODataNode` type) and keeps them out of the rows. The checks still
+  run: a suppression or `-fno-sanitize=vptr` would also hide a real wrong cast elsewhere.

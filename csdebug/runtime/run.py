@@ -184,24 +184,28 @@ def main(argv: list[str]) -> int:
             print(f"runtime: {e}", file=sys.stderr)
             return 2
         run_dir = folder.parent / "runs" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        run_dir.mkdir(parents=True)
         call = f"{chain.macro}({', '.join(args.macro_args)})"
-        print(f"runtime: running {call} in {run_dir}", flush=True)
-        with open(run_dir / "root.log", "w", encoding="utf-8") as out:
-            try:
-                returncode = subprocess.run(
-                    ["root.exe", "-b", "-q", call],
-                    cwd=run_dir,
-                    env=run_env(env, folder / "install", run_dir, canary),
-                    stdout=out,
-                    stderr=subprocess.STDOUT,
-                    timeout=args.timeout,
-                ).returncode
-            except subprocess.TimeoutExpired:
-                print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
-                returncode = -9
-        stdout = (run_dir / "root.log").read_text(encoding="utf-8", errors="replace")
-        ubsan, capped = _read_logs(run_dir)
+        try:
+            run_dir.mkdir(parents=True)
+            print(f"runtime: running {call} in {run_dir}", flush=True)
+            with open(run_dir / "root.log", "w", encoding="utf-8") as out:
+                try:
+                    returncode = subprocess.run(
+                        ["root.exe", "-b", "-q", call],
+                        cwd=run_dir,
+                        env=run_env(env, folder / "install", run_dir, canary),
+                        stdout=out,
+                        stderr=subprocess.STDOUT,
+                        timeout=args.timeout,
+                    ).returncode
+                except subprocess.TimeoutExpired:  # it started: the summary still reads what it wrote
+                    print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
+                    returncode = -9
+            stdout = (run_dir / "root.log").read_text(encoding="utf-8", errors="replace")
+            ubsan, capped = _read_logs(run_dir)
+        except OSError as e:  # a full disk, no access, no root.exe: it could not run
+            print(f"runtime: {e}", file=sys.stderr)
+            return 2
         libraries = {p: layout.libraries(checkout, p) for p in packages}
         lines, code = first_summary(ubsan, stdout, libraries, folder / "install", mixed, returncode)
         print(f"runtime: {run_dir}")

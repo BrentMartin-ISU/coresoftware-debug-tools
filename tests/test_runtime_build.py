@@ -107,6 +107,10 @@ def test_reset_install_removes_earlier_runs(tmp_path):
     assert not stale.exists() and (tmp_path / "install").is_dir() and (tmp_path / "logs").is_dir()
 
 
+# the step's own env, plus the library path a Python built with a shared libpython (the cluster's) needs to start
+MINIMAL_ENV = {"PATH": "/usr/bin:/bin", **{k: v for k, v in os.environ.items() if k == "LD_LIBRARY_PATH"}}
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="process groups: POSIX")
 def test_timeout_stops_the_whole_step(tmp_path, monkeypatch):
     marker = tmp_path / "child-still-ran"
@@ -114,7 +118,7 @@ def test_timeout_stops_the_whole_step(tmp_path, monkeypatch):
     parent = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(30)"
     monkeypatch.setattr(build, "STEP_TIMEOUT", 0.3)
     with pytest.raises(build.BuildError, match="timed out"):
-        build._steps([[sys.executable, "-c", parent]], tmp_path, {"PATH": "/usr/bin:/bin"}, tmp_path / "log", "x")
+        build._steps([[sys.executable, "-c", parent]], tmp_path, MINIMAL_ENV, tmp_path / "log", "x")
     time.sleep(1.5)
     assert not marker.exists()  # the child was stopped with its parent
 
@@ -131,3 +135,12 @@ def test_interrupt_stops_the_whole_step(tmp_path):
         build._steps([[sys.executable, "-c", parent]], tmp_path, dict(os.environ), tmp_path / "log", "x")
     time.sleep(1.5)
     assert not marker.exists()
+
+
+@pytest.mark.parametrize("bad", ['a"b', "a$b", "a`b", "a\\b", "a\nb"])
+def test_site_refuses_shell_text_in_paths(tmp_path, bad):
+    # config.site is shell source: a path is written inside double quotes, so these would change what it runs
+    with pytest.raises(build.BuildError, match="config.site"):
+        build.write_site(tmp_path / bad, {})
+    with pytest.raises(build.BuildError, match="config.site"):
+        build.write_site(tmp_path, {"CONFIG_SITE": f"/x/{bad}/config.site"})

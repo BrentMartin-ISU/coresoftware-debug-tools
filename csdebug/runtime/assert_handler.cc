@@ -14,18 +14,27 @@
 #include <cstdlib>
 #include <mutex>
 #include <set>
+#include <utility>
 
 extern "C" void __sanitizer_symbolize_pc(void* pc, const char* fmt, char* out_buf, std::size_t out_buf_size);
 
 extern "C" void csdebug_assert_fail(const char* file, int line, const char* function, const char* condition) noexcept
 {
   static std::mutex mutex;
-  static std::set<std::uintptr_t> seen;
+  static std::set<std::pair<std::uintptr_t, std::uintptr_t>> seen;
   void* frames[64];
   const int n = backtrace(frames, 64);
   std::lock_guard<std::mutex> lock(mutex);
-  // frame 0 is this function; frame 1 is the code that called into the standard library: its call site, once
-  if (n < 2 || !seen.insert(reinterpret_cast<std::uintptr_t>(frames[1])).second)
+  // frame 0 is this function. The key is the next two return addresses: with the accessor inlined (-O1 and up) that is
+  // the call site and its caller; with it out of line (-O0) the accessor and the call site, so two call sites through
+  // one accessor stay two reports. A site reached from two callers may report twice; the report parser folds those.
+  if (n < 2)
+  {
+    return;
+  }
+  const auto site = std::make_pair(reinterpret_cast<std::uintptr_t>(frames[1]),
+                                   n > 2 ? reinterpret_cast<std::uintptr_t>(frames[2]) : std::uintptr_t{0});
+  if (!seen.insert(site).second)
   {
     return;
   }

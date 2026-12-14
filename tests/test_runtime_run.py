@@ -122,3 +122,27 @@ def test_checkout_lock_refuses_a_second_run(tmp_path):
                 pass
     with run.checkout_lock(tmp_path):  # released after the first
         pass
+
+
+def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
+    # past the build: a missing root.exe (or a full disk making the run folder) is "could not run", not a traceback
+    chain = run.setup.Chain("kfp", tmp_path, tmp_path / "m.C", (), "")
+    monkeypatch.setattr(run.settings, "load_config", lambda: {})
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args: [])
+    monkeypatch.setattr(run, "check_checkout", lambda checkout: None)
+    monkeypatch.setattr(run.stack, "release", lambda: "ana.590")
+    monkeypatch.setattr(run.stack, "stack_env", lambda release: {"OFFLINE_MAIN": str(tmp_path)})
+    monkeypatch.setattr(run.setup, "load_chain", lambda name, checkout: chain)
+    monkeypatch.setattr(run.layout, "differing_headers", lambda *args: [])
+    monkeypatch.setattr(run, "all_packages", lambda checkout: [])
+    monkeypatch.setattr(run.build, "pass_dir", lambda checkout: tmp_path / "ubsan")
+    for step in ("reset_install", "build_canary", "build_assert_handler"):
+        monkeypatch.setattr(run.build, step, lambda *args: tmp_path / "canary.so")
+
+    def no_root(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "root.exe")
+
+    monkeypatch.setattr(run.subprocess, "run", no_root)
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "root.exe" in err and "Traceback" not in err

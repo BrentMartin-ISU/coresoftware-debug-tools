@@ -18,6 +18,7 @@
 #include <fun4all/Fun4AllInputManager.h>
 #include <fun4all/Fun4AllOutputManager.h>
 #include <fun4all/Fun4AllRunNodeInputManager.h>
+#include <fun4all/Fun4AllReturnCodes.h>  // csdebug: an aborted run exits 1
 #include <fun4all/Fun4AllServer.h>
 
 #include <phool/recoConsts.h>
@@ -579,7 +580,8 @@ void Fun4All_HF(const int nEvents = 500,
     if (run_ee_reco) reconstruct_ee_mass();
 
     se->skip(nSkip);
-    se->run(nEvents);
+    // csdebug: kept so an aborted run exits 1; -1 (the input used up) and 0 (nEvents reached) are a full run
+    const int csdebugRunStatus = se->run(nEvents);
     se->End();
     se->PrintTimer();
 
@@ -641,5 +643,5 @@ void Fun4All_HF(const int nEvents = 500,
     }
 
     std::cout << "Finished" << std::endl;
-    gSystem->Exit(0);
+    gSystem->Exit(csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN ? 1 : 0);  // csdebug
 }

@@ -134,3 +134,28 @@ def test_quoted_include_falls_back_to_include_root(tmp_path):
     (release / "Top.h").write_text("int top_old;\n")
     packages = ["offline/packages/base", "offline/packages/user"]
     assert layout.differing_headers(checkout, ["offline/packages/user"], packages, release) == ["Top.h"]
+
+
+def test_libraries_ignore_makefile_comments(tmp_path):
+    # make drops everything from an unescaped # to the end of the (joined) line
+    makefile = "lib_LTLIBRARIES = libdemo.la # shared library\nlib_LTLIBRARIES += \\\n  libdemo_io.la  # \\\n  not.la\n"
+    _package(tmp_path, "offline/packages/demo", makefile, {})
+    assert layout.libraries(tmp_path, "offline/packages/demo") == ["libdemo", "libdemo_io"]
+
+
+def test_differing_headers_under_a_hidden_ancestor(tmp_path):
+    # the checkout itself may sit under a hidden folder; only hidden folders inside the package are skipped
+    checkout, release = tmp_path / ".work" / "co", tmp_path / "release" / "include"
+    _package(
+        checkout,
+        "offline/packages/base",
+        "pkgincludedir = $(includedir)/base\npkginclude_HEADERS = N.h O.h\n",
+        {"N.h": "", "O.h": ""},
+    )
+    _package(checkout, "offline/packages/user", "", {"U.cc": "#include <base/N.h>\n"})
+    hidden = checkout / "offline/packages/user/.old"
+    hidden.mkdir()
+    (hidden / "V.cc").write_text("#include <base/O.h>\n")
+    release.mkdir(parents=True)
+    packages = ["offline/packages/base", "offline/packages/user"]
+    assert layout.differing_headers(checkout, ["offline/packages/user"], packages, release) == ["base/N.h"]

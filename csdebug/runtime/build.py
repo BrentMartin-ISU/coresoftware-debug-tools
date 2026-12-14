@@ -33,6 +33,7 @@ ASSERT_FILE = "assert_handler.cc"
 ASSERT_LIB = "libcsdebug_assert.so"
 ASSERT_LOG = "ubsan.assert"  # in the run folder, so the ubsan.* logs include it
 SITE_FILE = "config.site"  # in the pass folder: the stack's site file plus the pass's flags
+SHELL_TEXT = re.compile(r'["$`\\\n]')  # what a double-quoted path in config.site would not keep as text
 STEP_TIMEOUT = 3 * 3600  # one configure, make or install step; a hung build stops here
 # The canary's stack frame, with a function name: plain, or demangled inside its unnamed namespace
 # ("(anonymous namespace)::csdebug_canary()"); on one line.
@@ -100,6 +101,11 @@ def write_site(folder: Path, env: Mapping[str, str]) -> Path:
     stack_site = env.get("CONFIG_SITE")
     if stack_site and Path(stack_site) == site:
         stack_site = None
+    for path in (stack_site or "", str(folder / "install")):
+        if SHELL_TEXT.search(path):
+            raise BuildError(
+                f"config.site is shell source: {path!r} has a character it would run, not keep ({SHELL_TEXT.pattern})"
+            )
     site.parent.mkdir(parents=True, exist_ok=True)
     site.write_text(site_text(stack_site, folder / "install"), encoding="utf-8")
     return site

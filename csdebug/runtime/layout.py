@@ -9,12 +9,16 @@ ASSIGN = re.compile(r"^\s*(?P<name>\w+)\s*\+?=(?P<value>.*)$", re.M)
 PKGINCLUDEDIR = re.compile(r"^\$[({]includedir[)}]/(?P<dir>[\w.+-]+)$")
 AC_INIT = re.compile(r"AC_INIT\(\s*\[?(?P<name>[\w.+-]+)\]?")
 INCLUDE = re.compile(r'^\s*#\s*include\s*(?P<open>[<"])(?P<name>[^>"]+)[>"]', re.M)
+COMMENT = re.compile(r"(?<!\\)#.*")  # make: an unescaped # starts a comment to the end of the line
 SOURCES = ("*.h", "*.hpp", "*.hh", "*.cc", "*.cpp", "*.cxx", "*.C")
 
 
 def _makefile(checkout: Path, package: str) -> str:
     path = checkout / package / "Makefile.am"
-    return path.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ") if path.is_file() else ""
+    if not path.is_file():
+        return ""
+    joined = path.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ")
+    return COMMENT.sub("", joined)  # after joining, as make does: a comment's trailing backslash continues it
 
 
 def _values(text: str, name: str) -> list[str]:
@@ -58,7 +62,10 @@ def header_owners(checkout: Path, packages: list[str]) -> dict[str, str]:
 
 def _sources(folder: Path) -> list[Path]:
     return sorted(
-        f for pattern in SOURCES for f in folder.rglob(pattern) if not any(p.startswith(".") for p in f.parts)
+        f
+        for pattern in SOURCES
+        for f in folder.rglob(pattern)
+        if not any(p.startswith(".") for p in f.relative_to(folder).parts)
     )
 
 

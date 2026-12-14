@@ -27,7 +27,7 @@ private names; an existing one is kept) and reports the analyzer tools it finds.
 changes `requirements-dev.txt`; it is safe to rerun. It never installs system packages: it prints the line to run.
 `csdebug` is in `.venv/bin`: activate the venv, or add that folder to PATH.
 
-macOS (development): the fast tests, the hooks and `csdebug cases` work. `install.py` sets `STACK = "none"` and, when
+macOS (development, macOS 13 or later: the type checker's Node has no older build): the fast tests, the hooks and `csdebug cases` work. `install.py` sets `STACK = "none"` and, when
 LLVM 20 is missing, prints the `brew install llvm@20` line. `sweep` and the stack tests need the CVMFS stack (Linux).
 
 Committing from Windows: install the hooks with a Windows `pre-commit` instead (`pre-commit install` in this folder);

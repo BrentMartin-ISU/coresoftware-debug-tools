@@ -2,6 +2,7 @@
 network."""
 
 import importlib.util
+import types
 from pathlib import Path
 
 import pytest
@@ -60,8 +61,23 @@ def test_mac_missing_llvm_hint():
 
 
 def test_mac_llvm_present():
-    lines = install.tool_report("Darwin", which=lambda name: "/x/" + name)
+    lines = install.tool_report("Darwin", which=lambda name: "/x/" + name, major=lambda tool: 20)
     assert not any("brew install" in line for line in lines)
+
+
+def test_mac_wrong_llvm_hint():
+    text = "\n".join(install.tool_report("Darwin", which=lambda name: "/x/" + name, major=lambda tool: 21))
+    assert "brew install llvm@20" in text and "LLVM 21" in text
+
+
+def test_llvm_major_reads_version(tmp_path):
+    tool = tmp_path / "clang-tidy"
+    tool.write_text("#!/bin/sh\necho 'Homebrew LLVM version 20.1.8'\n")
+    tool.chmod(0o755)
+    assert install.llvm_major(str(tool)) == 20
+    tool.write_text("#!/bin/sh\necho 'no version here'\n")
+    assert install.llvm_major(str(tool)) is None
+    assert install.llvm_major(str(tmp_path / "missing")) is None
 
 
 def test_linux_without_stack_is_reported(tmp_path, monkeypatch):
@@ -70,9 +86,19 @@ def test_linux_without_stack_is_reported(tmp_path, monkeypatch):
     assert "stack not found" in text and 'STACK = "none"' in text
 
 
-def test_no_ensurepip_names_the_apt_line():
-    assert "apt install python3.12-venv" in install.venv_problem(False, (3, 12), "Linux")
+def test_apt_line_only_where_apt_is():
+    assert "apt install python3.12-venv" in install.venv_problem(False, (3, 12), "Linux", which=lambda name: "/x")
     assert install.venv_problem(True, (3, 12), "Linux") is None
+    other = install.venv_problem(False, (3, 12), "Linux", which=lambda name: None)  # Alma, Fedora: no apt
+    assert "apt" not in other and "3.12" in other
+
+
+def test_venv_without_activate_is_not_kept(root, monkeypatch):
+    monkeypatch.setattr(install.subprocess, "run", lambda *args, **kwargs: types.SimpleNamespace(returncode=0))
+    (root / ".venv" / "bin").mkdir(parents=True)  # python and pip run (faked); only activate decides
+    assert not install.venv_healthy(root)  # interrupted after pip, before the activate scripts
+    (root / ".venv" / "bin" / "activate").write_text("")
+    assert install.venv_healthy(root)
 
 
 def test_broken_venv_is_not_kept(root):
@@ -87,7 +113,7 @@ def test_broken_venv_is_not_kept(root):
 
 def test_venv_step_stops_with_the_line(root, monkeypatch):
     monkeypatch.setattr(install.importlib.util, "find_spec", lambda name: None)
-    with pytest.raises(install.SetupError, match="apt install"):
+    with pytest.raises(install.SetupError, match="can't make a venv"):
         install.step_venv(root, "Linux")
     assert not (root / ".venv").exists()
 

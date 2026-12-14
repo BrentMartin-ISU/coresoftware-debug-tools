@@ -16,6 +16,7 @@ from __future__ import annotations  # so an old Python still parses this file an
 import importlib.util
 import os
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -28,6 +29,7 @@ MIN_PYTHON = (3, 12)
 # The example's STACK line; macOS gets STACK = "none" in its place (no CVMFS there: the tools come from PATH).
 EXAMPLE_STACK_LINE = '# STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"'
 MAC_TOOLS = ("clang-tidy", "run-clang-tidy")
+LLVM_MAJOR = 20  # the LLVM csdebug/cases/expected.toml was made with
 
 
 class SetupError(Exception):
@@ -58,14 +60,26 @@ def make_config(root: Path, system: str) -> str:
     return "made config.local.toml" + note
 
 
-def tool_report(system: str, which=shutil.which, exists=os.path.exists) -> list[str]:
+def llvm_major(tool: str) -> int | None:
+    """The LLVM major version of a tool from its --version output, or None when it can't be read."""
+    try:
+        out = subprocess.run([tool, "--version"], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    match = re.search(r"version (\d+)\.", out)
+    return int(match.group(1)) if match else None
+
+
+def tool_report(system: str, which=shutil.which, exists=os.path.exists, major=llvm_major) -> list[str]:
     """What the analyzer will use here, as lines to print. Reports only: a missing tool is not an error."""
     if system == "Darwin":
         missing = [tool for tool in MAC_TOOLS if not which(tool)]
-        if not missing:
+        found = major(which("clang-tidy")) if not missing else None
+        if not missing and found == LLVM_MAJOR:
             return [f"{tool}: {which(tool)}" for tool in MAC_TOOLS]
+        problem = f"{', '.join(missing)} not on PATH" if missing else f"clang-tidy is LLVM {found or '?'}"
         return [
-            f"{', '.join(missing)} not on PATH (csdebug cases needs LLVM 20); to add them:",
+            f"{problem} (csdebug cases needs LLVM {LLVM_MAJOR}); to add them:",
             "  brew install llvm@20",
             '  export PATH="$(brew --prefix llvm@20)/bin:$PATH"   # in ~/.zshrc to keep it',
         ]
@@ -86,17 +100,23 @@ def venv_python(root: Path) -> Path:
     return root / ".venv" / "bin" / "python"
 
 
-def venv_problem(has_ensurepip: bool, version: tuple[int, int], system: str) -> str | None:
+def venv_problem(has_ensurepip: bool, version: tuple[int, int], system: str, which=shutil.which) -> str | None:
     """Why this Python can't make a venv, with the line to run, or None when it can."""
     if has_ensurepip:
         return None
-    if system == "Linux":
-        return f"this Python can't make a venv: sudo apt install python{version[0]}.{version[1]}-venv, then rerun"
-    return "this Python can't make a venv (no ensurepip): install a full Python 3.12+, then rerun"
+    minor = f"{version[0]}.{version[1]}"
+    if system == "Linux" and which("apt-get"):  # Debian/Ubuntu only; Alma, Fedora etc. have no apt
+        return f"this Python can't make a venv: sudo apt install python{minor}-venv, then rerun"
+    return (
+        f"this Python can't make a venv (no ensurepip): install your system's venv package for Python {minor}, "
+        "or a full Python 3.12+, then rerun"
+    )
 
 
 def venv_healthy(root: Path) -> bool:
-    """A .venv whose python runs and has pip; anything else is made again."""
+    """A .venv whose python runs, has pip and has its activate script; anything else is made again."""
+    if not (root / ".venv" / "bin" / "activate").exists():  # venv writes it after pip: an interrupted create
+        return False
     try:
         return subprocess.run([str(venv_python(root)), "-m", "pip", "--version"], capture_output=True).returncode == 0
     except OSError:

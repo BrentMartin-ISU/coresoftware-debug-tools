@@ -3,7 +3,7 @@
     csdebug audit --stub offline/packages/trackreco    (in the checkout)
     csdebug audit --rules [PACKAGE ...]               (every package by default)
 
-An audit file, audit/<package>.toml in dev-tools, holds one [[hit]] per hit key (format: audit/README.md). Brent writes
+An audit file, audit/<package>.toml in this repository, holds one [[hit]] per finding key (format: audit/README.md). Brent writes
 the verdicts by hand, or Claude drafts them with who = "Claude (draft)" for his review. --stub appends an empty entry
 for every hit of the package's last run that has none; it never rewrites what is there. --rules drafts the
 verdicts a rule can settle (style checks; a virtual call in a constructor or destructor of a class nothing below
@@ -27,12 +27,13 @@ from typing import NamedTuple
 
 from csdebug import sweep
 from csdebug.clang_tidy import check_checkout
-from csdebug.sweep import LINE_NUMBER, Key
+from csdebug.finding import LINE_NUMBER, Key, from_json
 
 VERDICTS = ("real", "false-alarm", "unsure")
 DRAFT = "Claude (draft)"
 RULE = "rule (draft)"  # a draft written by --rules; any who ending "(draft)" is not yet a verdict
 FIELDS = ("file", "check", "message", "count", "verdict", "reason", "who", "date")
+OPTIONAL = {"source": "static"}  # audit files written before findings have no source: they are static
 AUDIT = Path(__file__).resolve().parent.parent / "audit"
 
 
@@ -46,10 +47,11 @@ class Entry:  # a dataclass, not a NamedTuple: tuple has a count() method
     reason: str
     who: str
     date: str
+    source: str = "static"  # the finding's source (finding.Finding.source)
 
     @property
     def key(self) -> Key:
-        return (self.file, self.check, self.message)
+        return (self.source, self.file, self.check, self.message)
 
 
 def audit_path(package: str) -> Path:
@@ -60,13 +62,14 @@ def _entry(raw: object) -> Entry:
     """One [[hit]] table, checked; ValueError says what is wrong."""
     if not isinstance(raw, dict):
         raise ValueError("not a table")
-    if extra := sorted(set(raw) - set(FIELDS)):
+    if extra := sorted(set(raw) - set(FIELDS) - set(OPTIONAL)):
         raise ValueError(f"unknown field {', '.join(extra)}")
     if missing := [f for f in FIELDS if f not in raw]:
         raise ValueError(f"missing {', '.join(missing)}")
     if type(raw["count"]) is not int or raw["count"] < 1:
         raise ValueError(f"count must be a whole number of at least 1, not {raw['count']!r}")
-    if bad := [f for f in FIELDS if f != "count" and not isinstance(raw[f], str)]:
+    raw = {**OPTIONAL, **raw}
+    if bad := [f for f in (*FIELDS, *OPTIONAL) if f != "count" and not isinstance(raw[f], str)]:
         raise ValueError(f"{', '.join(bad)} must be text in quotes")
     if raw["verdict"] not in (*VERDICTS, ""):
         raise ValueError(f"verdict {raw['verdict']!r} is not one of {', '.join(VERDICTS)}")
@@ -121,8 +124,8 @@ def match(entries: list[Entry], hits: Counter[Key]) -> Match:
         else:
             judged[k] = x
     left = [x for x in entries if x.key not in hits]
-    # a reworded message (LLVM upgrade): same file and check, a hit nobody has an entry for
-    candidates = {x.key: [k for k in unjudged if k not in by_key and k[:2] == x.key[:2]] for x in left if x.verdict}
+    # a reworded message (LLVM upgrade): same source, file and check, a hit nobody has an entry for
+    candidates = {x.key: [k for k in unjudged if k not in by_key and k[:3] == x.key[:3]] for x in left if x.verdict}
     claims = Counter(k for ks in candidates.values() for k in ks)
     orphans = []
     for x in left:
@@ -135,12 +138,18 @@ def match(entries: list[Entry], hits: Counter[Key]) -> Match:
     return Match(judged, recheck, unjudged, drafts, carried, orphans)
 
 
+def _key_lines(k: Key) -> list[str]:
+    """An entry's key fields; source only when it is not static, so static entries look as they always have."""
+    source, file, check, message = k
+    values = {"file": file, "check": check, "message": message} | ({"source": source} if source != "static" else {})
+    return [f"{f} = {json.dumps(v)}" for f, v in values.items()]
+
+
 def stub_text(items: Iterable[tuple[Key, int]], today: str) -> str:
     """Empty [[hit]] entries to fill in; json.dumps writes a valid TOML basic string."""
     blocks = []
-    for (file, check, message), n in items:
-        values = {"file": file, "check": check, "message": message}
-        lines = [f"{f} = {json.dumps(v)}" for f, v in values.items()]
+    for k, n in items:
+        lines = _key_lines(k)
         lines += [f"count = {n}", 'verdict = ""', 'reason = ""', 'who = ""', f"date = {json.dumps(today)}"]
         blocks.append("[[hit]]\n" + "\n".join(lines) + "\n")
     return "\n".join(blocks)
@@ -211,7 +220,7 @@ def rule_drafts(run: dict, index: dict[str, list[tuple[str, str]]]) -> dict[Key,
     """(verdict, reason) per key the rules can settle; hits in files outside the checkout are skipped."""
     drafts: dict[Key, tuple[str, str]] = {}
     for k in hits(run):
-        file, check, message = k
+        _, file, check, message = k
         if file.startswith("/"):
             continue
         if check in STYLE:
@@ -223,9 +232,8 @@ def rule_drafts(run: dict, index: dict[str, list[tuple[str, str]]]) -> dict[Key,
 
 def _entries_text(drafts: list[tuple[Key, int, str, str]], today: str) -> str:
     blocks = []
-    for (file, check, message), n, verdict, reason in drafts:
-        values = {"file": file, "check": check, "message": message}
-        lines = [f"{f} = {json.dumps(v)}" for f, v in values.items()]
+    for k, n, verdict, reason in drafts:
+        lines = _key_lines(k)
         lines += [f"count = {n}", f"verdict = {json.dumps(verdict)}", f"reason = {json.dumps(reason)}"]
         lines += [f"who = {json.dumps(RULE)}", f"date = {json.dumps(today)}"]
         blocks.append("[[hit]]\n" + "\n".join(lines) + "\n")
@@ -248,8 +256,10 @@ def rules(repo: Path, packages: list[str]) -> str:
         if run is None:
             continue
         path = audit_path(package)
-        have = {x.key for x in load(path)}
+        entries = load(path)
         found = hits(run)
+        # as --stub: a draft for a carried hit would orphan the verdict it carries
+        have = {x.key for x in entries} | set(match(entries, found).carried)
         new = [(k, found[k], v, why) for k, (v, why) in sorted(rule_drafts(run, index).items()) if k not in have]
         if new:
             _append(path, _entries_text(new, date.today().isoformat()))
@@ -258,8 +268,8 @@ def rules(repo: Path, packages: list[str]) -> str:
 
 
 def hits(run: dict) -> Counter[Key]:
-    """A last-run file's hits as keys with their copies (as sweep.count makes them)."""
-    return Counter((h["file"], h["check"], LINE_NUMBER.sub("line N", h["message"])) for h in run["hits"])
+    """A last-run file's findings as keys with their copies; ValueError when it holds no findings."""
+    return Counter(f.key for f in from_json(run))
 
 
 def without_verdict(m: Match, found: Counter[Key]) -> int:
@@ -303,7 +313,7 @@ def read_run(repo: Path, package: str) -> dict | None:
 def stub(repo: Path, package: str) -> str:
     run = read_run(repo, package)
     if run is None:
-        raise RuntimeError(f"{package} has no sweep run yet: run sweep.py --package {package} first")
+        raise RuntimeError(f"{package} has no sweep run yet: run csdebug sweep --package {package} first")
     path = audit_path(package)
     entries = load(path)
     found = hits(run)

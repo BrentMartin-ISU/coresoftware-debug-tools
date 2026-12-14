@@ -1,6 +1,8 @@
 """csdebug/writeup.py: the sweep write-up rendered from last runs, the cases result and the audits."""
 
-from csdebug.audit import DRAFT, Entry
+from pathlib import Path
+
+from csdebug.audit import DRAFT, RULE, Entry
 from csdebug.writeup import render
 
 NULL = "clang-analyzer-core.NullDereference"
@@ -10,18 +12,21 @@ BLIND = [("overflow_after_guard", "no array-bounds check")]
 
 
 def hit(file: str, line: int, message: str, check: str = NULL, paths=()) -> dict:
-    return {"file": file, "line": line, "col": 1, "check": check, "message": message, "paths": list(paths)}
+    """One static finding as a last-run file holds it; paths are its evidence."""
+    fields = {"source": "static", "file": file, "line": line, "col": 1, "check": check, "message": message}
+    return {**fields, "evidence": [list(p) for p in paths]}
 
 
 def run_with(*hits: dict) -> dict:
     return {
+        "version": 1,
         "files": ["p/A.cc"],
         "not_built": [],
         "failed": [],
         "failed_built": [],
         "release": "r",
         "finished": "2026-12-13T11:00:00+00:00",
-        "hits": list(hits),
+        "findings": list(hits),
     }
 
 
@@ -44,7 +49,7 @@ def test_needs_verdict_section():
     run = run_with(
         hit("p/A.cc", 1, "unjudged"), hit("p/A.cc", 2, "twice"), hit("p/A.cc", 3, "twice"), hit("p/B.cc", 4, "new")
     )
-    run["hits"].append(hit("p/A.cc", 5, "drafted"))
+    run["findings"].append(hit("p/A.cc", 5, "drafted"))
     entries = [
         entry("twice", "real"),
         Entry("p/B.cc", NULL, "old", 1, "real", "r", "Brent", "d"),
@@ -121,3 +126,69 @@ def test_outside_checkout_hits_go_to_their_own_section():
     assert "x.hpp" not in body and "p/A.cc:2" in body
     assert rest.index("### p") < rest.index("x.hpp") and "outside coresoftware, waits for plan A" in rest
     assert "not done: 2 hits without a verdict" in text  # still unjudged until plan A
+
+
+def test_writeup_same_text_from_findings():
+    """Every section of the write-up, from a fixed run: the text the last-run "hits" format gave before findings
+    (tests/data/writeup-golden.md, rendered by the code before the change)."""
+
+    def note(file: str, line: int, message: str) -> dict:
+        return {"file": file, "line": line, "col": 2, "message": message}
+
+    deref = "Access to field 'x' results in a dereference of a null pointer (loaded from variable 'p')"
+    run_p = {
+        **run_with(
+            hit(
+                "p/A.cc",
+                10,
+                deref,
+                paths=[
+                    [
+                        note("p/A.cc", 8, "'p' initialized to a null pointer value"),
+                        note("p/A.cc", 10, "Access to field"),
+                    ]
+                ],
+            ),  # fmt: skip
+            hit("p/A.cc", 20, "twice"),
+            hit("p/A.cc", 30, "twice"),
+            hit(
+                "p/A.cc",
+                40,
+                "Potential leak of memory pointed to by 'q' (line 38)",
+                LEAK,
+                paths=[[note("p/A.cc", 38, "Memory is allocated")], [note("/home/u/rel/x.h", 5, "Calling 'f'")]],
+            ),  # fmt: skip
+            *(hit("p/A.cc", 10 * i, m) for i, m in enumerate(["real one", "unsure one", "false one"], 5)),
+            hit("p/A.cc", 80, "drafted false"),
+            hit("p/A.cc", 90, "drafted real"),
+            hit("p/B.cc", 5, "reworded new"),
+            hit("/home/u/rel/include/x.h", 7, "outside hit"),
+        ),
+        "files": ["p/A.cc", "p/B.cc"],
+        "not_built": ["p/C.cc"],
+        "failed": ["p/B.cc"],
+        "failed_built": ["p/B.cc"],
+    }
+    run_q = {**run_with(hit("q/A.cc", 3, "lonely")), "files": ["q/A.cc"]}
+
+    def e(file: str, message: str, verdict: str, who: str = "Brent") -> Entry:
+        return Entry(file, NULL, message, 1, verdict, f"why {message}", who, "2026-12-13")
+
+    entries_p = [
+        e("p/A.cc", "twice", "real"),
+        e("p/A.cc", "real one", "real"),
+        e("p/A.cc", "unsure one", "unsure"),
+        e("p/A.cc", "false one", "false-alarm"),
+        e("p/A.cc", "drafted false", "false-alarm", who=RULE),
+        e("p/A.cc", "drafted real", "real", who=DRAFT),
+        e("p/B.cc", "reworded old", "real"),
+        e("p/Z.cc", "gone", "unsure"),
+    ]
+    packages = [
+        ("p", run_p, entries_p),
+        ("q", run_q, [e("q/A.cc", "lonely", "real")]),
+        ("never", None, []),
+        ("bad", {"unreadable": "last run unreadable (x): y"}, []),
+    ]
+    golden = Path(__file__).parent / "data" / "writeup-golden.md"
+    assert render(packages, CASES_OK, BLIND, "/home/u") == golden.read_text(encoding="utf-8")

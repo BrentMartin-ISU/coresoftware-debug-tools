@@ -10,7 +10,8 @@ import tomllib
 from pathlib import Path
 
 KEYS = ("SPHENIX_RELEASE", "PRIVATE_PATTERNS", "STACK")
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.local.toml"
+ROOT = Path(__file__).resolve().parent.parent  # the clone: csdebug/ runs from it (an editable install)
+DEFAULT_PATH = ROOT / "config.local.toml"
 
 # The sPHENIX stack on CVMFS (STACK overrides it: another mount point, or "none" for the tools on PATH and no
 # release headers, as in CI); its setup script sets up a release.

@@ -62,7 +62,11 @@ def scrub(files: dict[str, bytes], patterns: list[str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     patterns = machine_patterns(os.environ, os.getcwd())
-    patterns.append(settings.load_config()["PRIVATE_PATTERNS"])
+    try:
+        patterns.append(settings.load_config()["PRIVATE_PATTERNS"])
+    except ValueError as e:  # a bad config.local.toml: refuse, never scrub without the private patterns
+        print(f"scrub: {e}", file=sys.stderr)
+        return 2
     files = {f: Path(f).read_bytes() for f in argv if Path(f).is_file()}
     problems = scrub(files, patterns)
     for p in problems:

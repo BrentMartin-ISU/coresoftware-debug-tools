@@ -1,0 +1,90 @@
+"""What a package of the checkout installs, read from its Makefile.am and configure.ac: its headers (as included,
+"<dir>/<name>.h") and its libraries. And the mixed-build check: which headers a checked package reaches in other
+packages differ between the checkout and the release, so their findings can be marked suspect."""
+
+import re
+from pathlib import Path
+
+ASSIGN = re.compile(r"^\s*(?P<name>\w+)\s*\+?=(?P<value>.*)$", re.M)
+PKGINCLUDEDIR = re.compile(r"^\$[({]includedir[)}]/(?P<dir>[\w.+-]+)$")
+AC_INIT = re.compile(r"AC_INIT\(\s*\[?(?P<name>[\w.+-]+)\]?")
+INCLUDE = re.compile(r'^\s*#\s*include\s*[<"](?P<name>[^>"]+/[^>"]+)[>"]', re.M)
+SOURCES = ("*.h", "*.hpp", "*.hh", "*.cc", "*.cpp", "*.cxx", "*.C")
+
+
+def _makefile(checkout: Path, package: str) -> str:
+    path = checkout / package / "Makefile.am"
+    return path.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ") if path.is_file() else ""
+
+
+def _values(text: str, name: str) -> list[str]:
+    return [token for m in ASSIGN.finditer(text) if m["name"] == name for token in m["value"].split()]
+
+
+def include_dir(checkout: Path, package: str) -> str:
+    """The folder its pkginclude_HEADERS go to: pkgincludedir, else AC_INIT's name, else the package's own name."""
+    for value in _values(_makefile(checkout, package), "pkgincludedir"):
+        if m := PKGINCLUDEDIR.match(value):
+            return m["dir"]
+    configure = checkout / package / "configure.ac"
+    if configure.is_file() and (m := AC_INIT.search(configure.read_text(encoding="utf-8", errors="replace"))):
+        return m["name"]
+    return Path(package).name
+
+
+def installed_headers(checkout: Path, package: str) -> dict[str, Path]:
+    """Each header the package installs, as it is included ("<dir>/<name>.h", or "<name>.h" for include_HEADERS),
+    mapped to its file in the checkout."""
+    text = _makefile(checkout, package)
+    folder = checkout / package
+    found = {
+        f"{include_dir(checkout, package)}/{Path(h).name}": folder / h for h in _values(text, "pkginclude_HEADERS")
+    }
+    found.update({Path(h).name: folder / h for h in _values(text, "include_HEADERS")})
+    return found
+
+
+def libraries(checkout: Path, package: str) -> list[str]:
+    """Its lib_LTLIBRARIES without .la (libtrackreco), each once, the names its .so files start with."""
+    return list(
+        dict.fromkeys(lib.removesuffix(".la") for lib in _values(_makefile(checkout, package), "lib_LTLIBRARIES"))
+    )
+
+
+def header_owners(checkout: Path, packages: list[str]) -> dict[str, str]:
+    """Every installed header ("<dir>/<name>.h") mapped to the package that installs it."""
+    return {name: package for package in packages for name in installed_headers(checkout, package)}
+
+
+def _sources(folder: Path) -> list[Path]:
+    return sorted(
+        f for pattern in SOURCES for f in folder.rglob(pattern) if not any(p.startswith(".") for p in f.parts)
+    )
+
+
+def differing_headers(checkout: Path, checked: list[str], packages: list[str], release_include: Path) -> list[str]:
+    """Headers of unchecked packages, reached from the checked packages' sources (following includes through those
+    headers), whose checkout copy differs from the release's or is missing there. A checked package's own headers
+    are installed with it, so they are never compared."""
+    owned = {}
+    for package in packages:
+        if package not in checked:
+            owned.update(installed_headers(checkout, package))
+    todo = [f for package in checked for f in _sources(checkout / package)]
+    seen: set[str] = set()
+    differ = set()
+    while todo:
+        path = todo.pop()
+        if not path.is_file():
+            continue
+        for name in INCLUDE.findall(path.read_text(encoding="utf-8", errors="replace")):
+            if name in seen or name not in owned:
+                continue
+            seen.add(name)
+            mine, theirs = owned[name], release_include / name
+            if not mine.is_file():
+                continue
+            if not theirs.is_file() or theirs.read_bytes() != mine.read_bytes():
+                differ.add(name)
+            todo.append(mine)
+    return sorted(differ)

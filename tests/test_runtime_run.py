@@ -1,0 +1,80 @@
+"""csdebug/runtime/run.py: the run's environment, what the macro printed, the first-run summary and the refusals
+(no build or run here: those need a cluster node)."""
+
+from pathlib import Path
+
+from csdebug.runtime import run
+
+INSTALL = Path("/cache/co-1234/runtime/ubsan/install")
+RELEASE_LIB = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/release/release_ana/ana.590/lib"
+CANARY = (
+    "/x/canary.cc:12:11: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'\n"
+)
+
+
+def test_run_env(tmp_path):
+    env = {"LD_LIBRARY_PATH": "/opt/lib", "ROOT_INCLUDE_PATH": "/opt/include", "PATH": "/usr/bin"}
+    out = run.run_env(env, INSTALL, tmp_path, INSTALL / "lib" / "libcsdebug_canary.so")
+    assert out["LD_LIBRARY_PATH"] == f"{INSTALL}/lib:/opt/lib"
+    assert out["ROOT_INCLUDE_PATH"] == f"{INSTALL}/include:/opt/include"
+    for option in ("print_stacktrace=1", "halt_on_error=0", f"log_path={tmp_path}/ubsan"):
+        assert option in out["UBSAN_OPTIONS"]
+    assert out["CSDEBUG_CANARY"] == f"{INSTALL}/lib/libcsdebug_canary.so"
+    assert env["LD_LIBRARY_PATH"] == "/opt/lib"  # not changed
+
+
+def test_loaded_libs():
+    stdout = f"noise\nCSDEBUG_LIB {INSTALL}/lib/libtrack_reco.so.0.0.0\nCSDEBUG_LIB {RELEASE_LIB}/libtpc.so\nmore\n"
+    assert run.loaded_libs(stdout) == [f"{INSTALL}/lib/libtrack_reco.so.0.0.0", f"{RELEASE_LIB}/libtpc.so"]
+    assert run.loaded_libs("the macro exited early\n") is None
+
+
+def test_where_loaded():
+    libs = [f"{INSTALL}/lib/libtrack_reco.so.0", f"{RELEASE_LIB}/libtpc.so", f"{RELEASE_LIB}/libtpc_io.so"]
+    assert run.where_loaded("libtrack_reco", libs, INSTALL) == "ours"
+    assert run.where_loaded("libtpc", libs, INSTALL) == f"release ({RELEASE_LIB})"  # libtpc_io is another library
+    assert run.where_loaded("libcalo_reco", libs, INSTALL) == "not loaded"
+
+
+def test_first_summary_good_run():
+    stdout = f"CSDEBUG_LIB {INSTALL}/lib/libtrack_reco.so\n"
+    lines, code = run.first_summary(
+        [CANARY + "/co/a.cc:3:1: runtime error: x\n"], stdout, {"t": ["libtrack_reco"]}, INSTALL, [], 0
+    )
+    text = "\n".join(lines)
+    assert code == 0 and "2 runtime errors" in text and "canary: reported" in text and "t: libtrack_reco ours" in text
+
+
+def test_first_summary_release_copy_or_no_canary_is_exit_1():
+    stdout = f"CSDEBUG_LIB {RELEASE_LIB}/libtrack_reco.so\n"
+    lines, code = run.first_summary([CANARY], stdout, {"t": ["libtrack_reco"]}, INSTALL, [], 0)
+    assert code == 1 and any("release" in line for line in lines)
+    lines, code = run.first_summary(
+        [], f"CSDEBUG_LIB {INSTALL}/lib/libtrack_reco.so\n", {"t": ["libtrack_reco"]}, INSTALL, [], 0
+    )
+    assert code == 1 and any("canary: MISSING" in line for line in lines)
+
+
+def test_first_summary_early_exit_is_unknown():
+    lines, code = run.first_summary([CANARY], "no csdebug lines\n", {"t": ["libtrack_reco"]}, INSTALL, [], 1)
+    text = "\n".join(lines)
+    assert code == 1 and "unknown" in text and "exit code 1" in text
+
+
+def test_first_summary_crash_with_mixed_headers():
+    lines, _ = run.first_summary([CANARY], "", {}, INSTALL, ["trackbase/A.h", "trackbase/B.h"], -11)
+    text = "\n".join(lines)
+    assert text.startswith("MIXED: 2 headers differ from the release") and "signal 11" in text
+    assert "possibly a header mismatch" in text
+
+
+def test_off_cluster_exit_2(monkeypatch, capsys):
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args, **kwargs: ["problem one", "problem two"])
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "problem one" in err and "problem two" in err and "Traceback" not in err
+
+
+def test_chain_required(capsys):
+    assert run.main([]) == 2
+    assert "--chain" in capsys.readouterr().err

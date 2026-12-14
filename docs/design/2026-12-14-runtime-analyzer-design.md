@@ -1,0 +1,207 @@
+# Runtime analyzer (cluster only)
+
+## Why
+
+The static sweep doesn't see the bugs Brent found by hand on real data (vertex finder, streak filter, TPC clusterizer).
+They are its blind spots in `csdebug/cases/`. A runtime analyzer runs a real reconstruction chain with runtime checks
+compiled into the packages Brent names, then reports what fired, per package and per Fun4All module. The first use is
+an exhaustive pass over the KFParticle production chain. Later uses are other chains, and later still one report
+merged with the static sweep, with both run in parallel.
+
+## Goals
+
+- `csdebug runtime` runs on the cluster only (an sPHENIX node with the stack set up). Anywhere else it stops with one
+  line naming what is missing, exit 2. Local runs may come later.
+- You choose what is checked: `--package offline/packages/trackreco` (repeatable) or `--chain kfp` (the chain's
+  package list).
+- The checked packages are built from the coresoftware checkout with runtime checks, into the cache, and loaded ahead
+  of the release's copies. Everything else is the release's.
+- Every report is collected and nothing stops the run (the "no stop" design, Brent 2026-12-14). Reports are grouped
+  by package, then by Fun4All module.
+- Every package row says whether its checks were really active in that run, proven from the run, not from the list.
+- Results go to the cache folder, never the repository.
+
+## Non-goals (for now)
+
+- Local or macOS runs.
+- ASan (use-after-free, leaks): a later pass of its own.
+- The `_GLIBCXX_ASSERTIONS` pass (vector and container bounds). A failed assertion aborts the process, so it is a
+  "stop" design. Brent, 2026-12-14: build the no-stop pass first, and decide from its results whether the stop pass is
+  needed. Its open questions (rerun past an abort or not; a canary that can't fault) wait until then.
+- Spreading runs over cluster batch jobs: single-node runs first.
+- The merged static + runtime report: later, but the row format is shared now (below) so the merge needs no rework.
+- Logic bugs (`filter_rejects_valid`, `cut_carries_over`, `flag_not_restored`): no runtime check can see valid code
+  doing the wrong thing.
+
+## Anti-goals
+
+- "0 reports" shown for a package whose checks were not active.
+- A report blamed on a package because of mismatched headers, without a label saying so.
+- One noisy line filling the log or the disk (the runaway-test lesson, 2026-12-01).
+- Output from real runs in the repository (group data rule; the scrub check enforces it).
+
+## Constraints
+
+- The stack's compiler (GCC 14) and the pinned release (`SPHENIX_RELEASE`, default ana.590), via `csdebug/settings.py`.
+- Python standard library only.
+- The fast suite (`-m "not stack"`, what CI runs) covers everything that doesn't need the cluster: the parsing,
+  grouping, the setup check's messages and the chain files. It uses recorded report text.
+- The production storage path in the copied macro stays as it is: it is already public in the sPHENIX macros
+  repository (Brent, 2026-12-14).
+
+## Approaches
+
+1. **Rebuild each named package with its own autotools build, plus the check flags, into an install folder in the
+   cache, put ahead of the release on the library path (picked).** It uses the build every package already has, so
+   the libraries are complete. It costs a full package build per checked package, per pass.
+2. Compile from the static sweep's compile commands and link the libraries ourselves. It would reuse the sweep's
+   commands, but those have no link line and no ROOT dictionaries, so we would re-implement autotools, and break in
+   ways that look like findings.
+3. One sanitized build of the whole checkout with the stack's build script. That gives every package and no mixed
+   builds, but costs hours per rebuild, and throws away the per-package choice Brent asked for.
+
+## Design
+
+### 1. The setup check
+
+`csdebug runtime` refuses, exit 2 with one line per missing piece, unless all of these hold:
+- the OS is Linux;
+- the stack's setup script exists (`settings.setup_script`; `STACK = "none"` is refused);
+- the environment is set up (`$OFFLINE_MAIN` is set and lies under the stack);
+- the release in the environment is `settings.release(config)`.
+
+The message says what to run (for example: source the setup script for the release).
+
+### 2. Chains
+
+There is one folder per chain at the repository root: `chains/<name>/`, which is easy to find and to swap.
+`chains/kfp/` holds:
+- `Fun4All_HF.C` and `HF_selections.C`: Brent's version of the macro with its values set. The values (the kappa
+  lookup CSV for `doRescale`, the streaming-DST input) sit in one clearly marked block at the top of the macro, so
+  they are easy to update (Brent, 2026-12-14). Brent supplies this version; until then the plan copies kfpcheck's
+  macro and moves its `KFPCHECK_*` environment lookups into that block.
+- `chain.toml`, which gives:
+  - `macro`, the macro to run;
+  - `packages`, the packages to rebuild for `--chain kfp`, in build order: `offline/packages/tpctrackreco`,
+    `offline/packages/trackreco`, `offline/packages/tpc`, `offline/packages/PHGarfield`,
+    `calibrations/tracking/NNScaleMap`, `offline/packages/globalvertex`, `offline/packages/CaloReco`,
+    `offline/packages/KFParticle_sPHENIX` (Brent accepted this list, 2026-12-14). The base libraries (phool, fun4all,
+    ffamodules, trackbase) are left off; their headers are still checked inside these packages. The builder
+    confirms each path and the build order from the checkout;
+  - `source`, where the macro came from, so drift can be noticed.
+
+To swap the macro, you replace the file.
+
+**Input:** streaming DSTs (`DST_STREAMING_EVENT`), so the whole chain runs: unpacking, clustering, seeding, fitting,
+vertexing and KFParticle. **Conditions:** live CDB (no conditions file). Anything the command line gives after `--`
+goes to the macro unchanged.
+
+### 3. Header check (mixed builds; Brent accepted the risk, this is the mitigation)
+
+Checked packages build from Brent's checkout, while every other library is the release's. Before building, compare
+each header of every coresoftware package that a checked package includes with the release's installed copy under
+`$OFFLINE_MAIN/include`. If any differ:
+- the run still goes ahead, and its report opens with **MIXED: N headers differ from <release>**, naming them;
+- every finding from a package that includes a differing header is marked *suspect: mixed headers*;
+- a crash in a mixed run is reported as *crash: possibly a header mismatch*.
+
+### 4. Build
+
+There is one pass for now, **ubsan**, with its build and install folder under the cache
+(`<cache>/runtime/ubsan/{build,install}`). The folder is named per pass so the later passes sit beside it. It uses
+`-fsanitize=undefined` (includes bounds and null), recoverable (`halt_on_error=0`), with `-g` and frame pointers so
+stack traces are usable.
+
+Each package is configured with `--prefix` set to that pass's install folder and built in the order given. A build
+failure stops the run and names the package and the log.
+
+### 5. Run
+
+The run:
+- puts the pass's `install/lib` first on `LD_LIBRARY_PATH`;
+- sets the sanitizer options (stack traces on, log to the run folder);
+- runs the chain macro through a small wrapper macro, which:
+  - first loads a **canary**: a tiny library built in the same pass, with one known fault that must report. If it is
+    missing, the run says the checks were not active;
+  - at the end, records the file every loaded library came from.
+
+### 6. Rows and status
+
+**Where a report belongs:** a report whose file is inside the checkout counts against that file's package. Header
+code counts against the header's package wherever it was compiled (exam Q1). Anything else (Eigen, Acts, ROOT) goes
+in the **outside coresoftware** row.
+
+**The module:** the module is the first `<Class>::process_event` (or `InitRun`/`End`) frame up the stack. It is
+shown with the file and line where the report fired.
+
+**Duplicates:** repeats are one row with a count. The key is the shared one from `csdebug/finding.py` (source, file,
+check, message with line numbers normalised). The run also caps the total log size and says so if the cap is hit.
+
+**Status per package**, one of:
+- *checked*: its library was loaded from our install, and at least one of its modules ran;
+- *loaded but never ran*: loaded from our install, but none of its modules was called on any event, read from
+  Fun4All's per-module counts. The input decides which stages run, so "0 reports" must not hide a stage that never
+  ran (my call, from the builder check);
+- *headers only, via X*: not rebuilt, but its headers ran inside checked package X;
+- *not checked*;
+- *release copy loaded*: on the list, but the run loaded the release's library. This is an error in the summary.
+
+### 7. Output
+
+A run writes `<cache>/runtime/<run-id>/`:
+- the raw logs;
+- `findings.json`: `csdebug/finding.py` findings with `source = "runtime"` and the stack frames as evidence. Beside
+  them go the run's own fields: per finding, count, module, pass and suspect; per run, statuses, MIXED, canary and
+  timing, in the way the sweep's last-run file adds its own;
+- a terminal summary: one line per package with status and counts, then the outside row.
+
+The static sweep's findings already use the same record, which is what makes the later merge possible.
+
+### 8. Success (changed by the exam)
+
+1. **Runtime cases:** the rebuilt cases in `csdebug/cases/` run under the ubsan pass, each with an expected runtime
+   result, the same way `csdebug cases` works. The expected results are claims to be proven on the first run:
+   - `null_after_check_*` and `null_return_unchecked`: ubsan (null);
+   - `overflow_after_guard`: ubsan (bounds);
+   - `streak_neighbor_wrap`: blind until the assertions pass (std::vector indexing);
+   - `use_after_free`, `leak_on_early_return` and `clone_leak`: blind until ASan;
+   - `uninit_read`: blind;
+   - the logic bugs: blind by design.
+2. **The chain:** in a KFP chain run, every listed package is *checked*, the canary reported, and no package is
+   *release copy loaded*.
+3. **Known bugs on this path:** Brent lists the real bugs he found that are still in the code this chain builds.
+   This list is written into this document before the first chain run, so the target is fixed before the results
+   come in.
+
+### 9. Tests
+
+- Fast suite:
+  - report parsing (UBSan lines, stack frames) on recorded text;
+  - the package, module and outside attribution;
+  - de-duplication and the cap;
+  - the status rules;
+  - the setup check's messages;
+  - `chain.toml` loading;
+  - the header-diff labelling on a temporary tree.
+- `stack` tests, which run on the cluster: build the canary and one small package, and the runtime cases.
+
+## Accepted risks
+
+- **Mixed builds (Brent, exam A):** the checkout's headers may not match the release's. Mitigation: section 3.
+  Check: the header diff runs before every build.
+- **Unverified:** UBSan stack traces have readable names on the cluster (needs `-g` and a symbolizer on PATH). Check:
+  the first canary run shows function names.
+- **Unverified:** a recoverable UBSan check reports each source location once per process, which keeps noise down.
+  Check: the first run, against the count column.
+- **Inline functions that weren't inlined:** the call may bind to the release library's unchecked copy, so the same
+  bug can report in one build and not another (exam Q1). This can't be controlled from outside the compiler, and is
+  documented in the report's notes.
+- **Success item 3 is not yet written:** Brent will supply the list after the build. The risk is a target set after
+  the results. Check: the list is in this document before the first chain run.
+
+## Left to the builder
+
+- The CLI's exact option names beyond `--package`, `--chain` and the `--` pass-through.
+- The optimisation level of the check builds (`-O1` or `-O2`), if both give usable stacks.
+- How the wrapper macro records loaded libraries (ROOT's library list or `/proc/self/maps`).
+- The terminal summary's layout.

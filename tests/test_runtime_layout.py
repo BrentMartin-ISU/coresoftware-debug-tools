@@ -1,0 +1,101 @@
+"""csdebug/runtime/layout.py: what a package installs (headers, libraries), from its Makefile.am and configure.ac, and
+the headers whose checkout copy differs from the release's (a mixed build)."""
+
+from pathlib import Path
+
+from csdebug.runtime import layout
+
+
+def _package(checkout: Path, package: str, makefile: str, files: dict[str, str], configure: str = "") -> None:
+    folder = checkout / package
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Makefile.am").write_text(makefile)
+    if configure:
+        (folder / "configure.ac").write_text(configure)
+    for name, text in files.items():
+        (folder / name).write_text(text)
+
+
+def test_installed_headers_pkgincludedir(tmp_path):
+    _package(
+        tmp_path,
+        "offline/packages/trackbase",
+        "pkgincludedir = $(includedir)/trackbase\npkginclude_HEADERS = \\\n  TrkrDefs.h \\\n  TrkrHit.h\n",
+        {},
+    )
+    found = layout.installed_headers(tmp_path, "offline/packages/trackbase")
+    assert set(found) == {"trackbase/TrkrDefs.h", "trackbase/TrkrHit.h"}
+    assert found["trackbase/TrkrDefs.h"] == tmp_path / "offline/packages/trackbase/TrkrDefs.h"
+
+
+def test_installed_headers_dir_from_configure(tmp_path):
+    _package(
+        tmp_path,
+        "offline/packages/X",
+        "pkginclude_HEADERS = A.h\ninclude_HEADERS = Top.h\n",
+        {},
+        "AC_INIT(xdir,[1.00])\n",
+    )
+    assert set(layout.installed_headers(tmp_path, "offline/packages/X")) == {"xdir/A.h", "Top.h"}
+
+
+def test_libraries(tmp_path):
+    _package(
+        tmp_path, "offline/packages/trackreco", "lib_LTLIBRARIES = \\\n  libtrackreco.la \\\n  libtrackreco_io.la\n", {}
+    )
+    assert layout.libraries(tmp_path, "offline/packages/trackreco") == ["libtrackreco", "libtrackreco_io"]
+
+
+def test_libraries_once_each(tmp_path):
+    _package(
+        tmp_path, "offline/packages/tpc", "lib_LTLIBRARIES = libtpc.la\nlib_LTLIBRARIES += libtpc_io.la libtpc.la\n", {}
+    )
+    assert layout.libraries(tmp_path, "offline/packages/tpc") == ["libtpc", "libtpc_io"]
+
+
+def test_header_owners(tmp_path):
+    _package(
+        tmp_path,
+        "offline/packages/trackbase",
+        "pkgincludedir = $(includedir)/trackbase\npkginclude_HEADERS = A.h\n",
+        {},
+    )
+    owners = layout.header_owners(tmp_path, ["offline/packages/trackbase"])
+    assert owners == {"trackbase/A.h": "offline/packages/trackbase"}
+
+
+def test_differing_headers_follows_includes(tmp_path):
+    checkout, release = tmp_path / "co", tmp_path / "release" / "include"
+    _package(
+        checkout,
+        "offline/packages/trackbase",
+        "pkgincludedir = $(includedir)/trackbase\npkginclude_HEADERS = A.h B.h C.h\n",
+        {"A.h": "#include <trackbase/B.h>\nint a;\n", "B.h": "int b_new;\n", "C.h": "int c;\n"},
+    )
+    _package(
+        checkout,
+        "offline/packages/trackreco",
+        "pkgincludedir = $(includedir)/trackreco\npkginclude_HEADERS = R.h\n",
+        {"R.cc": '#include "R.h"\n#include <trackbase/A.h>\n', "R.h": "int r_changed;\n"},
+    )
+    (release / "trackbase").mkdir(parents=True)
+    (release / "trackbase" / "A.h").write_text("#include <trackbase/B.h>\nint a;\n")  # same as the checkout
+    (release / "trackbase" / "B.h").write_text("int b_old;\n")  # differs
+    (release / "trackbase" / "C.h").write_text("int other;\n")  # differs but never included: not reported
+    packages = ["offline/packages/trackbase", "offline/packages/trackreco"]
+    found = layout.differing_headers(checkout, ["offline/packages/trackreco"], packages, release)
+    assert found == ["trackbase/B.h"]  # the checked package's own R.h is never compared
+
+
+def test_header_missing_from_release_differs(tmp_path):
+    checkout, release = tmp_path / "co", tmp_path / "release" / "include"
+    _package(
+        checkout,
+        "offline/packages/base",
+        "pkgincludedir = $(includedir)/base\npkginclude_HEADERS = New.h\n",
+        {"New.h": ""},
+    )
+    _package(checkout, "offline/packages/user", "", {"U.cc": "#include <base/New.h>\n"})
+    release.mkdir(parents=True)
+    packages = ["offline/packages/base", "offline/packages/user"]
+    assert layout.differing_headers(checkout, ["offline/packages/user"], packages, release) == ["base/New.h"]

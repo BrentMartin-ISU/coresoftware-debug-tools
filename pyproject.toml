@@ -16,7 +16,8 @@ dependencies = []
 csdebug = "csdebug.cli:main"
 
 [tool.setuptools]
-packages = ["csdebug"]
+packages = ["csdebug", "csdebug.runtime"]
 
 [tool.setuptools.package-data]
 csdebug = ["cases/*.cc", "cases/*.toml", "strict-checks.txt"]
+"csdebug.runtime" = ["*.cc"]

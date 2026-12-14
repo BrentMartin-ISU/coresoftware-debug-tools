@@ -1,9 +1,9 @@
 """The analyzer sweep's write-up: every package's state, the blind spots, and every hit with its path and verdict.
 
-    csdebug writeup [--out PATH]    (in the coresoftware checkout, in WSL)
+    csdebug writeup [--out PATH]    (in the coresoftware checkout)
 
-Reads the last-run file of every package of the checkout (sweep.py), the cases result (cases.py) and the audit files
-(audit.py), and writes Markdown, by default to docs/sweep/write-up.md in dev-tools. Per package: the done-check, the
+Reads the findings in the last-run file of every package of the checkout (sweep.py), the cases result (cases.py) and
+the audit files (audit.py), and writes Markdown, by default to docs/sweep/write-up.md in this repository. Per package: the done-check, the
 blind-spot count (0 hits never stands alone), the files not built or failed, then the hits: those needing a verdict
 first, then real, unsure, then audit entries that match no hit. Hits in files outside the checkout (release
 headers) go to an Outside coresoftware section at the end; every false alarm, drafted or confirmed, goes to
@@ -18,8 +18,8 @@ from pathlib import Path
 
 from csdebug import audit, cases, sweep
 from csdebug.audit import Entry, Match
-from csdebug.clang_tidy import Note, check_checkout
-from csdebug.sweep import Key
+from csdebug.clang_tidy import check_checkout
+from csdebug.finding import Finding, Key, from_json
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "sweep" / "write-up.md"
 VERDICT_ORDER = ("real", "unsure", "false-alarm")
@@ -34,20 +34,20 @@ def _cases_line(result: dict | None) -> str:
     return f"cases: ok on {result['release']}, {result.get('finished', '')}"
 
 
-def _copies(run: dict) -> dict[Key, list[dict]]:
+def _copies(run: dict) -> dict[Key, list[Finding]]:
     """Each key's copies in the last run, in line order."""
-    by_key: dict[Key, list[dict]] = {}
-    for h in sorted(run["hits"], key=lambda h: (h["file"], h["line"], h["col"])):
-        by_key.setdefault(next(iter(audit.hits({"hits": [h]}))), []).append(h)
+    by_key: dict[Key, list[Finding]] = {}
+    for f in sorted(from_json(run), key=lambda f: (f.file, f.line, f.col)):
+        by_key.setdefault(f.key, []).append(f)
     return by_key
 
 
-def _hit_block(k: Key, copies: list[dict], state: str) -> list[str]:
-    where = ", ".join(f"`{h['file']}:{h['line']}:{h['col']}`" for h in copies)
-    rows = [f"- {where} `{k[1]}`: {k[2]}", f"  - {state}"]
-    for h in copies:
-        paths = [tuple(Note(n["file"], n["line"], n["col"], n["message"]) for n in p) for p in h["paths"]]
-        if notes := sweep.note_lines(paths):
+def _hit_block(k: Key, copies: list[Finding], state: str) -> list[str]:
+    _, _, check, message = k
+    where = ", ".join(f"`{f.file}:{f.line}:{f.col}`" for f in copies)
+    rows = [f"- {where} `{check}`: {message}", f"  - {state}"]
+    for f in copies:
+        if notes := sweep.note_lines(list(f.evidence)):
             rows += ["", "  ```", *(f"  {r}" for r in notes), "  ```", ""]
     return rows
 
@@ -56,7 +56,7 @@ def _judged(x: Entry) -> str:
     return f"{x.verdict}: {x.reason} ({x.who}, {x.date})"
 
 
-def _end_block(name: str, items: list[tuple[Key, str]], copies: dict[Key, list[dict]]) -> list[str]:
+def _end_block(name: str, items: list[tuple[Key, str]], copies: dict[Key, list[Finding]]) -> list[str]:
     """A package's part of a section at the end of the write-up; [] when it has nothing there."""
     if not items:
         return []
@@ -83,7 +83,7 @@ def _package(
     rows.append("")
 
     needs = (
-        [(k, "no verdict yet") for k in m.unjudged if not k[0].startswith("/")]
+        [(k, "no verdict yet") for k in m.unjudged if not k[1].startswith("/")]
         + [(k, f"needs re-check (count {x.count} → {n}): was {_judged(x)}") for k, (x, n) in m.recheck.items()]
         + [(k, f"carried (was: {x.message}): {_judged(x)}") for k, x in m.carried.items()]
         + [(k, f"draft by {x.who}: {_judged(x)}") for k, x in m.drafts.items() if x.verdict != FALSE_ALARM]
@@ -108,7 +108,7 @@ def _package(
         [(k, f"draft by {x.who}: {_judged(x)}") for k, x in m.drafts.items() if x.verdict == FALSE_ALARM]
         + [(k, _judged(x)) for k, x in m.judged.items() if x.verdict == FALSE_ALARM]
     )
-    outside = [(k, "outside coresoftware, waits for plan A") for k in m.unjudged if k[0].startswith("/")]
+    outside = [(k, "outside coresoftware, waits for plan A") for k in m.unjudged if k[1].startswith("/")]
     count = Counter(x.verdict for x in m.judged.values())
     row = [len(run["files"]), len(run["failed_built"]) if "failed_built" in run else "?", len(run["not_built"])]
     drafted = Counter(x.verdict for x in m.drafts.values())

@@ -29,7 +29,7 @@ GENERIC = (
 
 
 def machine_patterns(env: Mapping[str, str], cwd: str | None = None) -> list[str]:
-    """This machine's user folder (Windows, Linux, and the Windows one seen from WSL), user and computer name."""
+    """This machine's user folder (Windows, Linux, and /mnt/c/Users/<name>), user and computer name."""
     names = {Path(env.get("USERPROFILE") or env.get("HOME") or "").name}
     if m := re.search(r"[/\\]Users[/\\]([^/\\]+)", cwd or ""):
         names.add(m[1])
@@ -62,7 +62,11 @@ def scrub(files: dict[str, bytes], patterns: list[str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     patterns = machine_patterns(os.environ, os.getcwd())
-    patterns.append(settings.load_config()["PRIVATE_PATTERNS"])
+    try:
+        patterns.append(settings.load_config()["PRIVATE_PATTERNS"])
+    except ValueError as e:  # a bad config.local.toml: refuse, never scrub without the private patterns
+        print(f"scrub: {e}", file=sys.stderr)
+        return 2
     files = {f: Path(f).read_bytes() for f in argv if Path(f).is_file()}
     problems = scrub(files, patterns)
     for p in problems:

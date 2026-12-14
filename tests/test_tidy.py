@@ -57,8 +57,8 @@ def test_release_without_offline_main_is_named():
     from csdebug.stack import check_env
 
     with pytest.raises(RuntimeError, match="ana.nosuch"):
-        check_env({"PATH": "/usr/bin"}, "ana.nosuch")
-    check_env({"PATH": "/p", "OFFLINE_MAIN": "/o", "ROOTSYS": "/r", "OPT_SPHENIX": "/s"}, "ana.590")
+        check_env({"PATH": "/usr/bin"}, "ana.nosuch", "/s/setup.sh")
+    check_env({"PATH": "/p", "OFFLINE_MAIN": "/o", "ROOTSYS": "/r", "OPT_SPHENIX": "/s"}, "ana.590", "/s/setup.sh")
 
 
 def notes_text(*rows: str) -> str:

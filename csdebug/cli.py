@@ -1,12 +1,14 @@
 """One command for the tools: csdebug <sub> [ARGS ...] hands ARGS to that module's main and returns its exit code.
 
-csdebug sweep --package offline/packages/trackreco    (in the coresoftware checkout, in WSL)
+csdebug sweep --package offline/packages/trackreco    (in the coresoftware checkout)
 csdebug <sub> --help                                  (each sub's own options)
 """
 
 import argparse
 import importlib
 import sys
+
+from csdebug import settings
 
 # subcommand -> what it does; each is the module csdebug.<sub> with main(argv) -> int
 SUBCOMMANDS = {
@@ -26,5 +28,12 @@ def main(argv: list[str] | None = None) -> int:
     for name, text in SUBCOMMANDS.items():
         subs.add_parser(name, help=text, add_help=False)  # --help goes on to the module's own parser
     args, rest = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
+    if not (settings.ROOT / "audit").is_dir():  # config.local.toml, audit/ and docs/ live in the clone
+        print(
+            f"csdebug: no audit/ beside the package in {settings.ROOT}: install it from its clone with "
+            "pip install --no-build-isolation --no-deps -e .",
+            file=sys.stderr,
+        )
+        return 2
     module = importlib.import_module(f"csdebug.{args.sub}")
     return module.main(rest)

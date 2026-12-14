@@ -1,6 +1,6 @@
-"""Rebuilt bug cases: what the analyzer sweep can and cannot see (runs in WSL).
+"""Rebuilt bug cases: what the analyzer sweep can and cannot see.
 
-    csdebug cases      (anywhere, in WSL)
+    csdebug cases      (from any folder)
 
 Each csdebug/cases/*.cc holds one bug, using the standard library only; csdebug/cases/expected.toml says per case whether
 the sweep's checks (sweep.CHECKS) flag it, and with which check, or that it is a known blind spot (flagged = false,
@@ -28,7 +28,7 @@ CASES = Path(__file__).resolve().parent / "cases"
 
 
 def build_folder() -> Path:
-    """compile_commands.json for the cases, one per dev-tools checkout (two checkouts must not share it)."""
+    """compile_commands.json for the cases, one per clone of this tool (two clones must not share it)."""
     return compile_commands.out_dir(CASES.parent.parent) / "cases"
 
 

@@ -12,7 +12,10 @@ from csdebug import settings
 
 pytestmark = [
     pytest.mark.stack,
-    pytest.mark.skipif(not Path(settings.SETUP).is_file(), reason="CVMFS stack not mounted"),
+    pytest.mark.skipif(
+        not Path(settings.setup_script(settings.load_config()) or "").is_file(),
+        reason="CVMFS stack not mounted (or STACK = none)",
+    ),
 ]
 
 ROOT = Path(__file__).resolve().parent.parent

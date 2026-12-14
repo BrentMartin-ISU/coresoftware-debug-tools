@@ -2,6 +2,7 @@
 Windows with a fake stack environment; the real stack is exercised by the slow tests of clang_tidy.py)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -80,10 +81,32 @@ def test_fwd_headers_point_into_the_checkout(tmp_path):
         assert (fwd / installed).read_text() == f'#include "{repo.as_posix()}/{in_repo}"\n'
 
 
-def test_out_dir_per_checkout():
-    a = cc.out_dir(Path("/mnt/c/x/coresoftware-eventeval"))
-    b = cc.out_dir(Path("/mnt/c/x/coresoftware"))
-    assert a.parts[-3:] == ("kfpcheck", "tidy", "coresoftware-eventeval") and a != b
+@pytest.fixture
+def cache(tmp_path, monkeypatch) -> Path:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    return tmp_path / "cache" / "csdebug"
+
+
+def test_out_dir_per_checkout(cache):
+    a = cc.out_dir(Path("/x/coresoftware-eventeval"))
+    b = cc.out_dir(Path("/x/coresoftware"))
+    assert a.parent == cache and a.name.startswith("coresoftware-eventeval-") and a != b
+
+
+def test_out_dir_differs_for_same_named_checkouts(cache, tmp_path):
+    a, b = tmp_path / "one" / "coresoftware", tmp_path / "two" / "coresoftware"
+    assert cc.out_dir(a) != cc.out_dir(b)
+    assert cc.out_dir(a) == cc.out_dir(a / ".." / "coresoftware")  # the resolved path: one folder per checkout
+    assert re.fullmatch(r"coresoftware-[0-9a-f]{8}", cc.out_dir(a).name)
+
+
+def test_out_dir_with_space_in_path(cache, tmp_path, env):
+    repo = tmp_path / "my work" / "core software"
+    folder = cc.write(repo, [KFP_CC], env, folder=cc.out_dir(repo))
+    assert folder.parent == cache and folder.name.startswith("core software-")
+    [entry] = json.loads((folder / "compile_commands.json").read_text(encoding="utf-8"))
+    assert entry["directory"] == str(repo) and f"-I{folder / 'fwd'}" in entry["arguments"]
+    assert (folder / "fwd" / "dedxfitter" / "bethe_bloch.h").read_text().startswith(f'#include "{repo.as_posix()}/')
 
 
 def test_write_makes_one_entry_per_file(env, tmp_path, monkeypatch):
@@ -97,10 +120,32 @@ def test_write_makes_one_entry_per_file(env, tmp_path, monkeypatch):
     assert (folder / "fwd" / "dedxfitter" / "bethe_bloch.h").is_file()
 
 
-def test_stack_env_without_cvmfs(monkeypatch, tmp_path):
-    monkeypatch.setattr(stack, "SETUP", str(tmp_path / "missing.sh"))
-    with pytest.raises(RuntimeError, match="CVMFS"):
+def config(tmp_path, monkeypatch, text: str) -> None:
+    f = tmp_path / "config.toml"
+    f.write_text(text)
+    monkeypatch.setenv("CSDEBUG_CONFIG", str(f))
+
+
+def test_missing_setup_one_line(monkeypatch, tmp_path):
+    (tmp_path / "empty").mkdir()
+    config(tmp_path, monkeypatch, f'STACK = "{(tmp_path / "empty").as_posix()}"\n')
+    with pytest.raises(RuntimeError) as e:
         stack.stack_env("ana.590")
+    message = str(e.value)
+    assert "\n" not in message and str(tmp_path / "empty" / "opt/sphenix/core/bin/sphenix_setup.sh") in message
+    assert "STACK" in message  # says how to point it elsewhere
+
+
+def test_stack_none_uses_path_tools(monkeypatch, tmp_path, env):
+    config(tmp_path, monkeypatch, 'STACK = "none"\n')
+    monkeypatch.setenv("PATH", env["PATH"])
+    for name in ("OFFLINE_MAIN", "ROOTSYS", "OPT_SPHENIX"):  # an sPHENIX shell may have them set
+        monkeypatch.delenv(name, raising=False)
+    path_env = stack.stack_env(stack.release())
+    assert path_env["PATH"] == env["PATH"] and stack.release() == "none"
+    args = cc.compile_args(Path("/r"), KFP_CC, path_env, tmp_path / "fwd")
+    assert Path(args[0]).parent == tmp_path / "gcc" / "bin"  # clang++ from PATH
+    assert "-isystem" not in args  # no release headers
 
 
 def test_extra_flags_after_checkout_includes(env, tmp_path):

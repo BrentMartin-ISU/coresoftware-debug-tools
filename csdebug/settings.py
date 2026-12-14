@@ -1,19 +1,22 @@
-"""The local settings, from config.local.toml at the repository root (git-ignored), and the sPHENIX stack's location.
+"""The local settings, from config.local.toml at the repository root (git-ignored), the sPHENIX stack's location and
+the cache folder the outputs go to.
 
 Every key is optional and defaults to "". An unknown key is refused, so a typo can't silently switch a check off.
-CSDEBUG_CONFIG names another file (the tests use it).
+CSDEBUG_CONFIG names another file (the tests and CI use it).
 """
 
 import os
 import tomllib
 from pathlib import Path
 
-KEYS = ("SPHENIX_RELEASE", "PRIVATE_PATTERNS")
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.local.toml"
+KEYS = ("SPHENIX_RELEASE", "PRIVATE_PATTERNS", "STACK")
+ROOT = Path(__file__).resolve().parent.parent  # the clone: csdebug/ runs from it (an editable install)
+DEFAULT_PATH = ROOT / "config.local.toml"
 
-# The sPHENIX stack on CVMFS: releases in STACK/release.
-STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"
-SETUP = STACK + "/opt/sphenix/core/bin/sphenix_setup.sh"
+# The sPHENIX stack on CVMFS (STACK overrides it: another mount point, or "none" for the tools on PATH and no
+# release headers, as in CI); its setup script sets up a release.
+DEFAULT_STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"
+SETUP_IN_STACK = "/opt/sphenix/core/bin/sphenix_setup.sh"
 DEFAULT_RELEASE = "ana.590"
 
 
@@ -34,3 +37,15 @@ def load_config(path: Path | None = None) -> dict[str, str]:
 def release(config: dict[str, str]) -> str:
     """The pinned release: SPHENIX_RELEASE, else DEFAULT_RELEASE."""
     return config.get("SPHENIX_RELEASE") or DEFAULT_RELEASE
+
+
+def setup_script(config: dict[str, str]) -> str | None:
+    """The stack's setup script: STACK (else DEFAULT_STACK) + SETUP_IN_STACK; None when STACK is "none"."""
+    stack = config.get("STACK") or DEFAULT_STACK
+    return None if stack == "none" else stack.rstrip("/") + SETUP_IN_STACK
+
+
+def cache_dir() -> Path:
+    """Where outputs go: $XDG_CACHE_HOME/csdebug, else ~/.cache/csdebug (a relative XDG_CACHE_HOME is ignored)."""
+    xdg = os.environ.get("XDG_CACHE_HOME", "")
+    return (Path(xdg) if os.path.isabs(xdg) else Path.home() / ".cache") / "csdebug"

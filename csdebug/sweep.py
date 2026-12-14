@@ -1,4 +1,4 @@
-"""clang-analyzer over KFParticle_sPHENIX, reported against an accepted baseline (runs in WSL).
+"""clang-analyzer over KFParticle_sPHENIX, reported against an accepted baseline.
 
     csdebug sweep [--accept] [--baseline PATH] [FILE.cc ...]
 
@@ -11,8 +11,8 @@ moved is not new. It prints:
   - under each new hit, the analyzer's path(s) to it: its note: lines, indented;
   - "sweep: N new, M fixed, K accepted, F files failed to compile, took Ts" on stderr (K: baseline hits found
     again, not the baseline's size).
-Every full run (no files named) also writes <baseline>.last.json beside the baseline: each hit with its
-line and paths.
+Every full run (no files named) also writes <baseline>.last.json beside the baseline: each hit as a static
+finding (csdebug/finding.py, its paths as the evidence) beside the run's own fields.
 --accept stores this run's hits as the baseline; it refuses when a file failed to compile. The baseline is never
 changed otherwise. Exit 0 when the sweep ran (whatever it found), 2 when it could not.
 """
@@ -31,9 +31,9 @@ from typing import NamedTuple
 
 from csdebug import compile_commands, makefile_am, stack
 from csdebug.clang_tidy import Diagnostic, Note, analyze, check_checkout
+from csdebug.finding import LINE_NUMBER, Finding, from_json, to_json
 
 Key = tuple[str, str, str]  # (path, checks joined by ",", message with line numbers normalised)
-LINE_NUMBER = re.compile(r"\bline \d+")
 # the leading -* drops the repo's list: only the analyzer runs. Padding is dropped (Brent, 2026-12-13): struct layout,
 # not a bug, and it fired on the one-per-module KFParticle_Config.
 CHECKS = "-*,clang-analyzer-*,-clang-analyzer-optin.performance.Padding"
@@ -147,24 +147,16 @@ def _write_last_run(
     diagnostics: list[Diagnostic],
     paths: dict[Diagnostic, list[tuple[Note, ...]]],
 ) -> None:
-    """Every hit of this run with its line and paths (the baseline keeps keys and counts only)."""
-    hits = [
-        {
-            "file": d.path,
-            "line": d.line,
-            "col": d.col,
-            "check": ",".join(d.checks),
-            "message": d.message,
-            "paths": [
-                [{"file": n.path, "line": n.line, "col": n.col, "message": n.message} for n in p]
-                for p in paths.get(d, [])
-            ],
-        }
+    """Every hit of this run as a static finding, its paths as the evidence (the baseline keeps keys and counts
+    only), beside the run's own fields."""
+    findings = [
+        Finding("static", d.path, d.line, d.col, ",".join(d.checks), d.message, tuple(paths.get(d, [])))
         for d in sorted(diagnostics, key=lambda d: (d.path, d.line, d.col))
         if count([d])
     ]
+    data = to_json(findings)
     data = {
-        "version": 1,
+        "version": data["version"],
         "package": package,
         "finished": datetime.now(UTC).isoformat(timespec="seconds"),
         "files": files,
@@ -173,7 +165,7 @@ def _write_last_run(
         "failed_built": sorted(failed_built),  # errors from the built files' run: these stop the done-check
         "release": stack.release(),
         "seconds": round(seconds, 1),
-        "hits": hits,
+        "findings": data["findings"],
     }
     _write(path, data)
 
@@ -254,11 +246,12 @@ def status(repo: Path, package: str) -> str:
         return f"{package}  never run"
     try:
         run_ = json.loads(path.read_text(encoding="utf-8"))
-        hits = Counter((h["file"], h["check"], LINE_NUMBER.sub("line N", h["message"])) for h in run_["hits"])
+        found = Counter(f.key for f in from_json(run_))
         files, failed, not_built, finished = run_["files"], run_["failed"], run_["not_built"], run_["finished"]
     except (OSError, ValueError, KeyError, TypeError):
         return f"{package}  last run unreadable ({path})"
     try:
+        hits = Counter({k[1:]: n for k, n in found.items()})  # the baseline's keys: (file, checks, message)
         new = sum((hits - (load(baseline_path(repo, package)) or Counter())).values())
     except RuntimeError:
         new = "?"  # the baseline is unreadable; the sweep itself names it
@@ -269,13 +262,13 @@ def status(repo: Path, package: str) -> str:
     from csdebug import audit, cases  # here, not at the top: audit and cases import this module
 
     try:
-        m = audit.match(audit.load(audit.audit_path(package)), hits)
+        m = audit.match(audit.load(audit.audit_path(package)), found)
         reasons = audit.done_reasons(run_, cases.read_result(), m)
     except RuntimeError as e:
         return f"{line}, {e}"
     done = ", done" if not reasons else f", not done: {reasons[0]}"
     blind = sum(e.get("flagged") is False for e in cases.load_expected().values())  # beside every 0 hits
-    return f"{line}, {audit.without_verdict(m, hits)} without verdict, {blind} blind spots{done}"
+    return f"{line}, {audit.without_verdict(m, found)} without verdict, {blind} blind spots{done}"
 
 
 def run(argv: list[str]) -> int:
@@ -298,7 +291,7 @@ def run(argv: list[str]) -> int:
     files = named or compile_commands.package_sources(repo, pkg)
     checked = set(named) if named else None
     if args.baseline is not None and not args.baseline.is_absolute():
-        raise RuntimeError(f"--baseline {args.baseline} must be an absolute path (a WSL path when run in WSL)")
+        raise RuntimeError(f"--baseline {args.baseline} must be an absolute path")
     if args.baseline is None and pkg == compile_commands.KFP and (moved := migrate(repo)):
         print(moved, file=sys.stderr)
     path = args.baseline or baseline_path(repo, pkg)
@@ -370,7 +363,7 @@ def run(argv: list[str]) -> int:
 def main(argv: list[str]) -> int:
     try:
         return run(argv)
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:  # ValueError: a bad config.local.toml (settings.load_config)
         print(f"sweep: {e}", file=sys.stderr)
         return 2
 

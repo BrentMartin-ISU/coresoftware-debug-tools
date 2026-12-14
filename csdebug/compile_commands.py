@@ -1,22 +1,23 @@
-"""Writes compile_commands.json for coresoftware files with the CI clang-tidy job's flags (runs in WSL).
+"""Writes compile_commands.json for coresoftware files with the CI clang-tidy job's flags.
 
 A compile_commands.json lists, for each source file, the exact compiler command that builds it. clang-tidy and
 run-clang-tidy read it (-p <folder>) instead of taking flags after "--". We don't build coresoftware, so we write it.
 
     python3 -m csdebug.compile_commands [FILE.cc ...]   from the checkout root; default: every .cc of KFParticle_sPHENIX
 
-It goes to ~/kfpcheck/tidy/<checkout folder name>/ (one per worktree), with fwd/: forwarding headers for includes
+It goes to out_dir: ~/.cache/csdebug/<checkout folder name>-<hash of its path>/ (one per checkout), with fwd/: forwarding headers for includes
 whose installed path differs from the repo path, so they resolve to the checkout (the change under test), not to the
 release.
 """
 
+import hashlib
 import json
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from csdebug import stack
+from csdebug import settings, stack
 
 KFP = "offline/packages/KFParticle_sPHENIX"
 # installed include path -> the file in the checkout
@@ -25,6 +26,13 @@ FWD = {
     "calotrigger/TriggerRunInfo.h": "offline/packages/trigger/TriggerRunInfo.h",
     "dedxfitter/bethe_bloch.h": "calibrations/tpc/dEdx/bethe_bloch.h",
 }
+# the release's header folders, as -isystem (with STACK = "none" the variables are unset and they are left out)
+RELEASE_INCLUDES = [
+    ("OFFLINE_MAIN", "include"),
+    ("ROOTSYS", "include"),
+    ("OPT_SPHENIX", "include"),
+    ("OPT_SPHENIX", "include/eigen3"),
+]
 # -Wall -Werror -Wshadow -Wno-dangling -std=c++20: the CI clang-tidy job. The repo's .clang-tidy disables
 # clang-diagnostic-*, so compiler warnings show only because -Werror makes them errors, as in CI.
 CI_FLAGS = ["-Wall", "-Werror", "-Wshadow", "-Wno-dangling", "-std=c++20"]
@@ -58,19 +66,14 @@ def compile_args(repo: Path, file: str, env: Mapping[str, str], fwd: Path, extra
         *(f"-I{d}" for d in REPO_INCLUDES),
         f"-I{fwd}",
         *extra,  # a package's own flags (makefile_am.cppflags), for the sweep: after the checkout, like $(includedir)
-        "-isystem",
-        f"{env['OFFLINE_MAIN']}/include",
-        "-isystem",
-        f"{env['ROOTSYS']}/include",
-        "-isystem",
-        f"{env['OPT_SPHENIX']}/include",
-        "-isystem",
-        f"{env['OPT_SPHENIX']}/include/eigen3",
+        *(a for name, sub in RELEASE_INCLUDES if env.get(name) for a in ("-isystem", f"{env[name]}/{sub}")),
     ]
 
 
 def out_dir(repo: Path) -> Path:
-    return Path.home() / "kfpcheck" / "tidy" / repo.name
+    """One folder per checkout: two checkouts with the same folder name must not share baselines or runs."""
+    path = str(repo.resolve())
+    return settings.cache_dir() / f"{repo.name}-{hashlib.sha256(path.encode()).hexdigest()[:8]}"
 
 
 def write(

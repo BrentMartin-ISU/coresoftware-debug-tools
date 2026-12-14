@@ -5,3 +5,7 @@
 
 # A regular expression of private names (hosts, paths) that must never be committed; the scrub check reads it.
 # PRIVATE_PATTERNS = "example-private-host|another-name"
+
+# Where the sPHENIX stack is (default /cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0, CVMFS's usual mount point).
+# "none": clang-tidy, run-clang-tidy, clang++ and g++ from PATH and no release headers (CI's rebuilt-cases job).
+# STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"

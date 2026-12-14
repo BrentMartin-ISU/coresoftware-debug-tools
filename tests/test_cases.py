@@ -57,9 +57,9 @@ def test_every_case_file_has_an_expectation():
 
 def test_cases_folder_is_per_checkout():
     from csdebug.cases import build_folder
+    from csdebug.compile_commands import out_dir
 
-    devtools = CASES.parent.parent
-    assert build_folder().name == "cases" and build_folder().parent.name == devtools.name
+    assert build_folder() == out_dir(CASES.parent.parent) / "cases"  # this tool's folder, one per clone of it
 
 
 def test_non_table_entry_rejected():

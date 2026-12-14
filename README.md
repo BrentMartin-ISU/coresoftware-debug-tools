@@ -9,19 +9,26 @@ collaboration can install and run.
 
 ## What it needs
 
-Linux with the sPHENIX stack on CVMFS (an sPHENIX node, WSL on Windows, or a Linux container): it uses the stack's
-LLVM 20 clang-tidy and the release headers. Python 3.12 or newer; nothing outside the standard library.
+Linux with the sPHENIX stack on CVMFS (an sPHENIX node, a VM or a Linux container): it uses the stack's LLVM 20
+clang-tidy and the release headers. Python 3.12 or newer; nothing outside the standard library.
+Windows: run everything inside WSL.
+macOS: development without the stack (see Setup).
 
 ## Setup
 
 ```bash
 git clone <this repository> coresoftware-debug-tools     # beside your coresoftware checkout
-cd coresoftware-debug-tools
-cp config.example.toml config.local.toml                  # optional: release, private names
-python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt   # tests and hooks
-.venv/bin/pip install --no-build-isolation --no-deps -e .   # the csdebug command (in .venv/bin; activate, or add it to PATH)
-.venv/bin/pre-commit install                              # commit hooks: scrub, ruff (see .pre-commit-config.yaml)
+python3 coresoftware-debug-tools/install.py
 ```
+
+`install.py` makes `.venv` in the clone, installs the hash-pinned development tools and the `csdebug` command into it,
+installs the commit hooks (scrub, ruff), copies `config.example.toml` to `config.local.toml` (release, stack location,
+private names; an existing one is kept) and reports the analyzer tools it finds. Run it again after a pull that
+changes `requirements-dev.txt`; it is safe to rerun. It never installs system packages: it prints the line to run.
+`csdebug` is in `.venv/bin`: activate the venv, or add that folder to PATH.
+
+macOS (development): the fast tests, the hooks and `csdebug cases` work. `install.py` sets `STACK = "none"` and, when
+LLVM 20 is missing, prints the `brew install llvm@20` line. `sweep` and the stack tests need the CVMFS stack (Linux).
 
 Committing from Windows: install the hooks with a Windows `pre-commit` instead (`pre-commit install` in this folder);
 the hooks build their own environments, so the same config works on both sides.
@@ -36,6 +43,9 @@ csdebug audit --rules                     # rule drafts for every package
 csdebug writeup                           # docs/sweep/write-up.md (not committed)
 csdebug <sub> --help                      # each one's options
 ```
+
+Outputs (compile_commands.json, baselines, last runs) go to `~/.cache/csdebug/<checkout>-<hash>/`
+(`$XDG_CACHE_HOME/csdebug` when that is set), one folder per checkout.
 
 ## Tests
 

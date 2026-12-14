@@ -14,7 +14,7 @@ NULL = "clang-analyzer-core.NullDereference"
 
 @pytest.fixture(autouse=True)
 def no_stack(monkeypatch, tmp_path):
-    # no stack on Windows, and nothing written under the real home folder (out_dir is ~/kfpcheck/tidy/...)
+    # no stack on Windows, and nothing written under the real home folder (out_dir is under ~/.cache/csdebug)
     monkeypatch.setattr(sweep, "_env", lambda: {"G4_MAIN": "/g4"})
     monkeypatch.setattr(sweep.compile_commands, "out_dir", lambda repo: tmp_path / "out")
     monkeypatch.setattr(sweep.stack, "release", lambda: "test-release")  # not the local config
@@ -212,7 +212,8 @@ def test_new_hit_prints_its_notes(tmp_path, monkeypatch, capsys):
     ]
 
 
-def test_last_run_written_without_accept(tmp_path, monkeypatch):
+def test_last_run_has_findings(tmp_path, monkeypatch):
+    """The last-run file: the run's own fields beside the findings (finding.to_json), written without --accept."""
     seen: list = []
     checkout(tmp_path, monkeypatch, seen)
     hit = w("sub/K.cc", 9, "m")
@@ -222,15 +223,17 @@ def test_last_run_written_without_accept(tmp_path, monkeypatch):
     assert sweep.main(["--package", "sub", "--baseline", str(baseline)]) == 0
     assert last_run(baseline) == tmp_path / "b.last.json" and not baseline.exists()
     data = json.loads(last_run(baseline).read_text(encoding="utf-8"))
-    assert data["version"] == 1 and data["files"] == ["sub/K.cc"] and data["failed"] == []
-    assert data["hits"] == [
+    assert data["version"] == 1 and data["files"] == ["sub/K.cc"] and data["failed"] == [] and "hits" not in data
+    assert {"package", "finished", "not_built", "failed_built", "release", "seconds"} <= set(data)
+    assert data["findings"] == [
         {
+            "source": "static",
             "file": "sub/K.cc",
             "line": 9,
             "col": 1,
             "check": NULL,
             "message": "m",
-            "paths": [[{"file": "K.cc", "line": 3, "col": 5, "message": "'p' initialized here"}]],
+            "evidence": [[{"file": "K.cc", "line": 3, "col": 5, "message": "'p' initialized here"}]],
         }
     ]
 
@@ -474,6 +477,6 @@ def test_list_packages_shows_done(tmp_path, monkeypatch, capsys):
     assert listing(tmp_path, monkeypatch, capsys)[0].endswith(
         f", 1 without verdict, {blind} blind spots, not done: 1 hits without a verdict"
     )
-    target.write_text(audit.stub_text([(("pkg/A.cc", NULL, "m"), 1)], "d").replace('verdict = ""', 'verdict = "real"')
+    target.write_text(audit.stub_text([(("static", "pkg/A.cc", NULL, "m"), 1)], "d").replace('verdict = ""', 'verdict = "real"')
                       .replace('reason = ""', 'reason = "r"').replace('who = ""', 'who = "B"'), encoding="utf-8")  # fmt: skip
     assert listing(tmp_path, monkeypatch, capsys)[0].endswith(f", 0 without verdict, {blind} blind spots, done")

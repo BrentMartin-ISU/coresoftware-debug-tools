@@ -80,8 +80,8 @@ def differing_headers(checkout: Path, checked: list[str], packages: list[str], r
             continue
         for m in INCLUDE.finditer(path.read_text(encoding="utf-8", errors="replace")):
             name = m["name"]
-            if m["open"] == '"' and folder is not None and "/" not in name:
-                name = f"{folder}/{name}"
+            if m["open"] == '"' and folder is not None and "/" not in name and f"{folder}/{name}" in owned:
+                name = f"{folder}/{name}"  # the sibling first; without one, the include root (the bare name)
             if name in seen or name not in owned:
                 continue
             seen.add(name)

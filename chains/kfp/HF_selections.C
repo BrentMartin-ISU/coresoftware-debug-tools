@@ -228,7 +228,10 @@ void create_hf_directories(std::string reconstruction_name, std::string &final_o
   output_reco_file = output_reco_dir + output_file_name;
 
   // csdebug: no shell (a path with a space or ; stays one path), and a failure stops the run
-  if (gSystem->mkdir(output_reco_dir.c_str(), kTRUE) != 0)
+  // an existing folder is fine (a rerun); ROOT's mkdir returns -1 for it
+  FileStat_t st;
+  const bool isDir = gSystem->GetPathInfo(output_reco_dir.c_str(), st) == 0 && R_ISDIR(st.fMode);
+  if (!isDir && gSystem->mkdir(output_reco_dir.c_str(), kTRUE) != 0)
   {
     std::cout << "CSDEBUG_ERROR cannot make the output folder " << output_reco_dir << std::endl;
     gSystem->Exit(1);
@@ -970,10 +973,9 @@ void reconstruct_Lambdapi_mass()
 
 void end_kfparticle(std::string full_file_name, std::string final_path)
 {
-  ifstream file(full_file_name.c_str());
-  if (file.good())
+  // csdebug: an absent output (no candidates) is expected; a present one must move, read access or not
+  if (!gSystem->AccessPathName(full_file_name.c_str(), kFileExists))
   {
-    file.close();
     // csdebug: no shell, and a failed move is reported instead of leaving the output behind unnoticed
     std::string destination = final_path + full_file_name.substr(full_file_name.find_last_of('/') + 1);
     if (gSystem->Rename(full_file_name.c_str(), destination.c_str()) != 0)

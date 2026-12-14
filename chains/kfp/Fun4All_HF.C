@@ -108,7 +108,9 @@ std::string GetRunInfo(const std::string &filename)
     const std::vector<std::string> runspecies_patterns = {"run2pp", "run3pp", "run3auau", "run3oo"};
 
     boost::char_separator<char> sep("_");
-    boost::tokenizer<boost::char_separator<char>> tok(filename, sep);
+    // csdebug: the file name only, so a folder such as .../test_run2pp_archive/ cannot pick the species
+    const std::string base = filename.substr(filename.find_last_of('/') + 1);
+    boost::tokenizer<boost::char_separator<char>> tok(base, sep);
 
     for (const auto &t : tok)
     {
@@ -194,7 +196,9 @@ void Fun4All_HF(const int nEvents = 500,
         // events, so every line gets its own input manager and they run in step (original behaviour).
         // Any other DST type: the lines are different segments of one stream, so a list with more
         // than one line goes into ONE input manager that reads the files one after the other.
-        const bool groupIntoOneManager = dstFiles.size() > 1 && dstFiles[0].find("DST_STREAMING_EVENT") == std::string::npos;
+        // csdebug: the file name only, as in CheckDstType
+        const std::string firstBase = dstFiles[0].substr(dstFiles[0].find_last_of('/') + 1);
+        const bool groupIntoOneManager = dstFiles.size() > 1 && firstBase.find("DST_STREAMING_EVENT") == std::string::npos;
 
         Fun4AllDstInputManager *listin = nullptr;
         int i = 0;

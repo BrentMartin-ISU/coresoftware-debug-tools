@@ -3,6 +3,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from csdebug.runtime import run
 
 INSTALL = Path("/cache/co-1234/runtime/ubsan/install")
@@ -98,3 +100,25 @@ def test_bad_config_one_line(monkeypatch, capsys):
     assert run.main(["--chain", "kfp"]) == 2
     err = capsys.readouterr().err
     assert "STAK" in err and "Traceback" not in err
+
+
+def test_where_loaded_both_copies_is_not_ours():
+    libs = [f"{INSTALL}/lib/libtrack_reco.so.0", f"{RELEASE_LIB}/libtrack_reco.so"]
+    assert run.where_loaded("libtrack_reco", libs, INSTALL).startswith("both")
+
+
+def test_first_summary_both_copies_or_no_libraries_is_exit_1():
+    stdout = f"CSDEBUG_LIB {INSTALL}/lib/libtrack_reco.so\nCSDEBUG_LIB {RELEASE_LIB}/libtrack_reco.so\n"
+    lines, code = run.first_summary([CANARY], stdout, {"t": ["libtrack_reco"]}, INSTALL, [], 0)
+    assert code == 1 and any("both" in line for line in lines)
+    lines, code = run.first_summary([CANARY], f"CSDEBUG_LIB {INSTALL}/lib/libx.so\n", {"t": []}, INSTALL, [], 0)
+    assert code == 1 and any("t: unknown" in line and "no libraries" in line for line in lines)
+
+
+def test_checkout_lock_refuses_a_second_run(tmp_path):
+    with run.checkout_lock(tmp_path):
+        with pytest.raises(RuntimeError, match="another"):
+            with run.checkout_lock(tmp_path):
+                pass
+    with run.checkout_lock(tmp_path):  # released after the first
+        pass

@@ -14,13 +14,15 @@ but something above failed; 2: it could not run.
 """
 
 import argparse
+import contextlib
+import fcntl
 import os
 import platform
 import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -53,9 +55,13 @@ def loaded_libs(stdout: str) -> list[str] | None:
 def where_loaded(name: str, libs: list[str], install: Path) -> str:
     """Where library `name` (libtrack_reco) was loaded from: "ours", "release (<folder>)" or "not loaded"."""
     found = [lib for lib in libs if Path(lib).name.startswith(name + ".so")]
-    if any(Path(lib).is_relative_to(install) for lib in found):
+    ours = [lib for lib in found if Path(lib).is_relative_to(install)]
+    theirs = [lib for lib in found if not Path(lib).is_relative_to(install)]
+    if ours and theirs:
+        return f"both (ours and release {Path(theirs[0]).parent}): not proven checked"
+    if ours:
         return "ours"
-    return f"release ({Path(found[0]).parent})" if found else "not loaded"
+    return f"release ({Path(theirs[0]).parent})" if theirs else "not loaded"
 
 
 def first_summary(
@@ -87,6 +93,10 @@ def first_summary(
             lines.append(f"{package}: unknown (no CSDEBUG_LIB lines: the macro ended early or lacks its csdebug block)")
             bad = True
             continue
+        if not names:
+            lines.append(f"{package}: unknown (no libraries found in its Makefile.am)")
+            bad = True
+            continue
         places = [(name, where_loaded(name, libs, install)) for name in names]
         lines.append(f"{package}: " + ", ".join(f"{name} {place}" for name, place in places))
         bad = bad or any(place != "ours" for _, place in places)
@@ -108,6 +118,21 @@ def _read_logs(run_dir: Path) -> tuple[list[str], bool]:
         total += len(text)
         texts.append(text)
     return texts, total >= LOG_CAP
+
+
+@contextlib.contextmanager
+def checkout_lock(folder: Path) -> Iterator[None]:
+    """One run at a time per checkout: a second one would reset the install the first is about to run."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "lock", "w", encoding="utf-8") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f"another csdebug runtime is using {folder}; wait for it to finish") from None
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def main(argv: list[str]) -> int:
@@ -133,56 +158,58 @@ def main(argv: list[str]) -> int:
         for problem in problems:
             print(f"runtime: {problem}", file=sys.stderr)
         return 2
-    checkout = Path.cwd()
-    try:
-        check_checkout(checkout)
-        env = stack.stack_env(stack.release())
-        chain = setup.load_chain(args.chain, checkout)
-        packages = list(chain.packages) + [p for p in args.package if p not in chain.packages]
-        for package in args.package:
-            if not (checkout / package / "Makefile.am").is_file():
-                raise ValueError(f"{package} has no Makefile.am in {checkout}")
-        mixed = layout.differing_headers(
-            checkout, packages, all_packages(checkout), Path(env["OFFLINE_MAIN"]) / "include"
-        )
-        folder = build.pass_dir(checkout)
-        print(f"runtime: building the canary and {len(packages)} packages in {folder}", flush=True)
-        build.reset_install(folder)
-        canary = build.build_canary(folder, env)
-        build.build_assert_handler(folder, env)  # before the packages: they all link it
-        for package in packages:
-            print(f"runtime: building {package}", flush=True)
-            build.build_package(checkout, package, folder, env, args.jobs)
-    except (RuntimeError, ValueError, OSError, build.BuildError) as e:
-        print(f"runtime: {e}", file=sys.stderr)
-        return 2
-    run_dir = folder.parent / "runs" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    run_dir.mkdir(parents=True)
-    call = f"{chain.macro}({', '.join(args.macro_args)})"
-    print(f"runtime: running {call} in {run_dir}", flush=True)
-    with open(run_dir / "root.log", "w", encoding="utf-8") as out:
+    with contextlib.ExitStack() as held:
+        checkout = Path.cwd()
         try:
-            returncode = subprocess.run(
-                ["root.exe", "-b", "-q", call],
-                cwd=run_dir,
-                env=run_env(env, folder / "install", run_dir, canary),
-                stdout=out,
-                stderr=subprocess.STDOUT,
-                timeout=args.timeout,
-            ).returncode
-        except subprocess.TimeoutExpired:
-            print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
-            returncode = -9
-    stdout = (run_dir / "root.log").read_text(encoding="utf-8", errors="replace")
-    ubsan, capped = _read_logs(run_dir)
-    libraries = {p: layout.libraries(checkout, p) for p in packages}
-    lines, code = first_summary(ubsan, stdout, libraries, folder / "install", mixed, returncode)
-    print(f"runtime: {run_dir}")
-    for line in lines:
-        print(f"  {line}")
-    if capped:
-        print(f"  logs past {LOG_CAP >> 20} MiB were not read")
-    return code
+            check_checkout(checkout)
+            env = stack.stack_env(stack.release())
+            chain = setup.load_chain(args.chain, checkout)
+            packages = list(chain.packages) + [p for p in args.package if p not in chain.packages]
+            for package in args.package:
+                if not (checkout / package / "Makefile.am").is_file():
+                    raise ValueError(f"{package} has no Makefile.am in {checkout}")
+            mixed = layout.differing_headers(
+                checkout, packages, all_packages(checkout), Path(env["OFFLINE_MAIN"]) / "include"
+            )
+            folder = build.pass_dir(checkout)
+            held.enter_context(checkout_lock(folder))  # held through the build and the run
+            print(f"runtime: building the canary and {len(packages)} packages in {folder}", flush=True)
+            build.reset_install(folder)
+            canary = build.build_canary(folder, env)
+            build.build_assert_handler(folder, env)  # before the packages: they all link it
+            for package in packages:
+                print(f"runtime: building {package}", flush=True)
+                build.build_package(checkout, package, folder, env, args.jobs)
+        except (RuntimeError, ValueError, OSError, build.BuildError) as e:
+            print(f"runtime: {e}", file=sys.stderr)
+            return 2
+        run_dir = folder.parent / "runs" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        run_dir.mkdir(parents=True)
+        call = f"{chain.macro}({', '.join(args.macro_args)})"
+        print(f"runtime: running {call} in {run_dir}", flush=True)
+        with open(run_dir / "root.log", "w", encoding="utf-8") as out:
+            try:
+                returncode = subprocess.run(
+                    ["root.exe", "-b", "-q", call],
+                    cwd=run_dir,
+                    env=run_env(env, folder / "install", run_dir, canary),
+                    stdout=out,
+                    stderr=subprocess.STDOUT,
+                    timeout=args.timeout,
+                ).returncode
+            except subprocess.TimeoutExpired:
+                print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
+                returncode = -9
+        stdout = (run_dir / "root.log").read_text(encoding="utf-8", errors="replace")
+        ubsan, capped = _read_logs(run_dir)
+        libraries = {p: layout.libraries(checkout, p) for p in packages}
+        lines, code = first_summary(ubsan, stdout, libraries, folder / "install", mixed, returncode)
+        print(f"runtime: {run_dir}")
+        for line in lines:
+            print(f"  {line}")
+        if capped:
+            print(f"  logs past {LOG_CAP >> 20} MiB were not read")
+        return code
 
 
 if __name__ == "__main__":

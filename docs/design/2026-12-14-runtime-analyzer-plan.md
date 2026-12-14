@@ -202,6 +202,21 @@ reading, and by the first cluster run.
   folder, whose quota is too small for them. Fix: the clone's gitignored `out/<checkout>-<hash>/runtime/`. Tests:
   `pass_dir` is under `out/`, and `out/` is in `.gitignore`.
 
+**CodeRabbit's second review of PR #4 (2026-12-14), all 12 checked and fixed:**
+- [x] **G1** `build._steps`: Ctrl-C left the step (own session) running. Now kills its group and re-raises. Test:
+  `test_interrupt_stops_the_whole_step`.
+- [x] **G2** `layout.differing_headers`: a quoted name in a header with no sibling now falls back to the include root.
+  Test: `test_quoted_include_falls_back_to_include_root`.
+- [x] **G3** `run.where_loaded`/`first_summary`: a library loaded from both the install and the release reads "both
+  ... not proven checked", and a package with no libraries in its `Makefile.am` reads "unknown"; both exit 1.
+- [x] **G4** `run.checkout_lock`: one run per checkout (`flock` on `<pass folder>/lock`), held through build and run.
+- [x] **G5–G8** `chains/jets`: the macro reads the list itself (a last line without a newline was dropped by
+  `AddListFile`), fails on an empty list, a missing listed file, or a first name without `-<run>-<segment>.`; p+p
+  now runs `NoBkgdSubJetReco()` with unsubtracted QA, as the macros repository's p+p macro (README updated).
+- [x] **G9–G10** `chains/kfp/Fun4All_HF.C`: run species and list grouping read the file name only.
+- [x] **G11–G12** `chains/kfp/HF_selections.C`: an existing output folder is accepted on rerun; a produced file is
+  moved whenever it exists (not only when readable). Not done: keeping an earlier failed attempt's files apart.
+
 ---
 
 ### Task 1: UBSan reports to grouped findings

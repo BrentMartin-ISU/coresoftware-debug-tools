@@ -141,6 +141,10 @@ def _steps(steps: list[list[str]], cwd: Path, env: Mapping[str, str], log: Path,
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
                 raise BuildError(f"{what}: {step[0]} timed out after {STEP_TIMEOUT} s (log: {log})") from None
+            except BaseException:  # Ctrl-C reaches only us (the step has its own session): stop the step too
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                raise
             if returncode != 0:
                 raise BuildError(f"{what}: {Path(step[0]).name} failed (exit {returncode}; log: {log})")
 

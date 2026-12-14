@@ -28,8 +28,11 @@ presentation's `StreakSidebandFilter.cc:83` bug, an out-of-range read of the tow
 - **Run:** `csdebug runtime --chain jets -- 1000` (the first argument is the event count; 0 means all).
 - **When the bug fires:** only when a tower at phi bin 0 passes the streak cut, so beam-background events. A short or
   quiet input can pass clean; use many events, or runs known to have beam background.
-- The macro is set up for Au+Au (`HIJETS::is_pp = false`); for p+p input change that line as the macros repository's
-  p+p macros do.
+- **p+p or Au+Au:** set `HIJETS::is_pp` to match the input (it is `true` now). That one line switches everything the
+  macros repository's p+p macro does differently: `NoBkgdSubJetReco()` instead of `HIJetReco()`, unsubtracted jets
+  in the QA (`JetQA::UseBkgdSub`), and no centrality.
+- **Input checks:** the list is read by the macro itself; an empty list, a listed file that doesn't exist, or a first
+  name without `-<run>-<segment>.` stops the run with `CSDEBUG_ERROR` (exit 1) instead of a clean-looking empty run.
 
 ## Adding a chain
 

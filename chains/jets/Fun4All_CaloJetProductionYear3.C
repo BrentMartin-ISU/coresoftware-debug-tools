@@ -8,6 +8,7 @@
 #include <G4_Global.C>
 #include <G4_Magnet.C>
 #include <HIJetReco.C>
+#include <NoBkgdSubJetReco.C>  // csdebug: p+p, as the macros repository's p+p jet macro
 #include <Jet_QA.C>
 #include <QA.C>
 #include <Trkr_Reco.C>
@@ -112,11 +113,20 @@ void Fun4All_CaloJetProductionYear3(
   HIJETS::do_vertex_type = true;
   HIJETS::vertex_type    = Enable::HIJETS_TRACK ? GlobalVertex::SVTX : GlobalVertex::MBD;
 
+  // csdebug: p+p jets as in the macros repository's p+p macro (Fun4All_CaloJetProductionYear2.C)
+  Enable::NSJETS         = HIJETS::is_pp;
+  Enable::NSJETS_TOWER   = Enable::HIJETS_TOWER;
+  Enable::NSJETS_TRACK   = Enable::HIJETS_TRACK;
+  Enable::NSJETS_PFLOW   = Enable::HIJETS_PFLOW;
+  NSJETS::is_pp          = HIJETS::is_pp;
+  NSJETS::do_vertex_type = HIJETS::do_vertex_type;
+  NSJETS::vertex_type    = HIJETS::vertex_type;
+
   // qa options
   JetQA::DoInclusive      = true;
   JetQA::DoTriggered      = true;
   JetQA::DoPP             = HIJETS::is_pp;
-  JetQA::UseBkgdSub       = true;
+  JetQA::UseBkgdSub       = !HIJETS::is_pp;  // csdebug: p+p has no background subtraction
   JetQA::RestrictPtToTrig = false;
   JetQA::RestrictEtaByR   = true;
   JetQA::HasTracks        = Enable::HIJETS_TRACK || Enable::HIJETS_PFLOW;
@@ -134,15 +144,36 @@ void Fun4All_CaloJetProductionYear3(
   Fun4AllServer* se = Fun4AllServer::instance();
   se->Verbosity(1);
 
-  // grab 1st file from input lists
+  // csdebug: read the list here (AddListFile drops a last line without a newline), and fail on anything that would
+  // otherwise give an empty run that looks clean: no entries, a missing file, a name without -<run>-<segment>.
   std::ifstream files(inlist);
-  std::string first;
-  std::getline(files, first);
-  if (first.empty())
+  std::vector<std::string> dstFiles;
+  for (std::string line; std::getline(files, line);)
   {
-    // csdebug: no input is a failure, not an empty run that looks clean
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty() || line[0] == '#') continue;
+    if (line.find("://") == std::string::npos && gSystem->AccessPathName(line.c_str()))
+    {
+      std::cout << "CSDEBUG_ERROR listed file not found: " << line << std::endl;
+      gSystem->Exit(1);
+    }
+    dstFiles.push_back(line);
+  }
+  if (dstFiles.empty())
+  {
     std::cout << "CSDEBUG_ERROR no input in \"" << inlist << "\": pass a .list or set csdebugInputList" << std::endl;
     gSystem->Exit(1);
+  }
+  const std::string first = dstFiles.front();
+  {
+    const std::string base = first.substr(first.find_last_of('/') + 1);
+    const auto dash2 = base.rfind('-');
+    const auto dash1 = dash2 == std::string::npos || dash2 == 0 ? std::string::npos : base.rfind('-', dash2 - 1);
+    if (dash1 == std::string::npos || base.find('.', dash2) == std::string::npos)
+    {
+      std::cout << "CSDEBUG_ERROR no -<run>-<segment>.<ext> in the first input's name: " << first << std::endl;
+      gSystem->Exit(1);
+    }
   }
 
   // grab run and segment no.s
@@ -164,7 +195,7 @@ void Fun4All_CaloJetProductionYear3(
 
   // read in input
   Fun4AllInputManager* indst = new Fun4AllDstInputManager("indst");
-  indst->AddListFile(inlist);
+  for (const auto& dst : dstFiles) indst->AddFile(dst);  // csdebug: the list read above
   se->registerInputManager(indst);
 
   // set up tracking
@@ -208,8 +239,15 @@ void Fun4All_CaloJetProductionYear3(
   );
   se->registerSubsystem(filter);
 
-  // do jet reconstruction
-  HIJetReco();  
+  // do jet reconstruction (csdebug: p+p without background subtraction)
+  if (HIJETS::is_pp)
+  {
+    NoBkgdSubJetReco();
+  }
+  else
+  {
+    HIJetReco();
+  }
 
   // register modules necessary for QA
   if (Enable::QA)

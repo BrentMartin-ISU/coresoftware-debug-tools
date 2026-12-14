@@ -1,6 +1,9 @@
 """csdebug/runtime/build.py: the build environment and folders of the ubsan pass (no build here: see the stack test)."""
 
+import os
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -114,3 +117,17 @@ def test_timeout_stops_the_whole_step(tmp_path, monkeypatch):
         build._steps([[sys.executable, "-c", parent]], tmp_path, {"PATH": "/usr/bin:/bin"}, tmp_path / "log", "x")
     time.sleep(1.5)
     assert not marker.exists()  # the child was stopped with its parent
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
+def test_interrupt_stops_the_whole_step(tmp_path):
+    # Ctrl-C reaches the CLI but not the step (its own session): the step and its children must be stopped anyway
+    marker = tmp_path / "child-still-ran"
+    child = f"import time, pathlib; time.sleep(1); pathlib.Path({str(marker)!r}).write_text('x')"
+    parent = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(30)"
+    timer = threading.Timer(0.3, lambda: os.kill(os.getpid(), signal.SIGINT))
+    timer.start()
+    with pytest.raises(KeyboardInterrupt):
+        build._steps([[sys.executable, "-c", parent]], tmp_path, dict(os.environ), tmp_path / "log", "x")
+    time.sleep(1.5)
+    assert not marker.exists()

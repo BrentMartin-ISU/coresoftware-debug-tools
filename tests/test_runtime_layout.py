@@ -117,3 +117,20 @@ def test_differing_bare_and_sibling_includes(tmp_path):
     packages = ["offline/packages/base", "offline/packages/user"]
     found = layout.differing_headers(checkout, ["offline/packages/user"], packages, release)
     assert found == ["Top.h", "base/B.h"]  # bare <Top.h>; "B.h" next to base/A.h
+
+
+def test_quoted_include_falls_back_to_include_root(tmp_path):
+    # "Top.h" inside base/A.h with no base/Top.h: the compiler finds include/Top.h, so it is compared
+    checkout, release = tmp_path / "co", tmp_path / "release" / "include"
+    _package(
+        checkout,
+        "offline/packages/base",
+        "pkgincludedir = $(includedir)/base\npkginclude_HEADERS = A.h\ninclude_HEADERS = Top.h\n",
+        {"A.h": '#include "Top.h"\n', "Top.h": "int top_new;\n"},
+    )
+    _package(checkout, "offline/packages/user", "", {"U.cc": "#include <base/A.h>\n"})
+    (release / "base").mkdir(parents=True)
+    (release / "base" / "A.h").write_text('#include "Top.h"\n')
+    (release / "Top.h").write_text("int top_old;\n")
+    packages = ["offline/packages/base", "offline/packages/user"]
+    assert layout.differing_headers(checkout, ["offline/packages/user"], packages, release) == ["Top.h"]

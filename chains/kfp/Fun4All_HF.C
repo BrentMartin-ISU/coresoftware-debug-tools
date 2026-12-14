@@ -129,9 +129,9 @@ std::string GetRunInfo(const std::string &filename)
 // Absolute paths: the macro runs in its own run folder, so a relative path would not be found.
 // The input when none is passed to the macro: a .list of streaming DSTs (DST_STREAMING_EVENT, one detector stream
 // per line), so the whole chain runs (unpacking, clustering, seeding, fitting, vertexing, KFParticle).
-const std::string csdebugInputList = "";
+const std::string csdebugInputList = "/sphenix/user/bmartin/tests/runtime_79513/run79513_seg00000.list";  // run 79513 seg 0, ana561_2025p013_v001, all 63 streams
 // The kappa lookup CSV for the momentum rescale (doRescale in HF_selections.C).
-const std::string csdebugKappaCsv = "";
+const std::string csdebugKappaCsv = "/sphenix/tg/tg01/hf/hjheng/Momentum-Scale-Map/run3pp_ana585_2026p006_v001_run79509to79516_20261206/kappa_lookup.csv";  // ana585 map, runs 79509-79516 (as in cascadeParticle)
 // ---- end of values ----
 
 void Fun4All_HF(const int nEvents = 500,

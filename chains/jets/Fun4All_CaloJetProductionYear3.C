@@ -13,6 +13,7 @@
 #include <Trkr_Reco.C>
 #include <Trkr_RecoInit.C>
 #include <Trkr_TpcReadoutInit.C>
+#include <Calo_Calib.C>  // csdebug: DST_CALOFITTING input has no calibrated towers
 
 #include <g4centrality/PHG4CentralityReco.h>
 
@@ -68,7 +69,7 @@ R__LOAD_LIBRARY(libzdcinfo.so)
 // ---- values: edit here (csdebug runtime analyzer) ----
 // Absolute paths: the macro runs in its own run folder, so a relative path would not be found.
 // The input when none is passed to the macro: a .list of DST_CALO files (one per line).
-const std::string csdebugInputList = "";
+const std::string csdebugInputList = "/sphenix/user/bmartin/tests/runtime_79513/run79513_calofitting_seg00000.list";  // run 79513 seg 0, DST_CALOFITTING pro001_pcdb001_v001 (p+p, no DST_CALO for this run)
 // ---- end of values ----
 
 // ============================================================================
@@ -107,7 +108,7 @@ void Fun4All_CaloJetProductionYear3(
   Enable::HIJETS_TOWER   = true;
   Enable::HIJETS_TRACK   = false;
   Enable::HIJETS_PFLOW   = false;
-  HIJETS::is_pp          = false;
+  HIJETS::is_pp          = true;  // csdebug: run 79513 is p+p
   HIJETS::do_vertex_type = true;
   HIJETS::vertex_type    = Enable::HIJETS_TRACK ? GlobalVertex::SVTX : GlobalVertex::MBD;
 
@@ -180,6 +181,11 @@ void Fun4All_CaloJetProductionYear3(
   }
 
   // register reconstruction modules ------------------------------------------
+
+  // csdebug: DST_CALOFITTING input: calibrate the towers and reconstruct the MBD vertex from the raw container
+  Process_Calo_Calib();
+  MbdReco* mbdreco = new MbdReco();
+  se->registerSubsystem(mbdreco);
 
   // do vertex & centrality reconstruction
   Global_Reco();

@@ -4,7 +4,12 @@ installed into the pass's folder in the cache (loaded ahead of the release at ru
 One pass for now, ubsan: recoverable UBSan (it reports and goes on), with debug info and frame pointers so its stack
 traces name functions, plus recoverable libstdc++ assertions (csdebug_assert.h: container bounds, which UBSan can't
 see through std::array and std::vector operator[]; logged by libcsdebug_assert, linked into every checked package).
-<cache>/<checkout>/runtime/ubsan/ holds build/<package>/, install/ and logs/<package>.log.
+<cache>/<checkout>/runtime/ubsan/ holds build/<package>/, install/, logs/<package>.log and config.site.
+
+The flags reach configure through config.site, not the environment: the stack's CONFIG_SITE sets CXXFLAGS and
+LDFLAGS outright, overwriting the environment's, so the pass writes its own site file that reads the stack's and then
+adds its flags. Each installed library is then checked for UBSan's handlers, so a build without the checks is refused
+instead of passing for checked (the canary, built apart, can't tell).
 """
 
 import os
@@ -16,6 +21,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from csdebug import compile_commands, settings
+from csdebug.runtime import layout
 
 PASS = "ubsan"
 CXXFLAGS = "-fsanitize=undefined -fno-omit-frame-pointer -g -O1"
@@ -26,6 +32,7 @@ ASSERT_HEADER = "csdebug_assert.h"
 ASSERT_FILE = "assert_handler.cc"
 ASSERT_LIB = "libcsdebug_assert.so"
 ASSERT_LOG = "ubsan.assert"  # in the run folder, so the ubsan.* logs include it
+SITE_FILE = "config.site"  # in the pass folder: the stack's site file plus the pass's flags
 STEP_TIMEOUT = 3 * 3600  # one configure, make or install step; a hung build stops here
 # The canary's stack frame, with a function name: plain, or demangled inside its unnamed namespace
 # ("(anonymous namespace)::csdebug_canary()"); on one line.
@@ -69,7 +76,49 @@ def build_env(env: Mapping[str, str], install: Path) -> dict[str, str]:
     first("CPPFLAGS", f"-I{install}/include")
     first("LD_LIBRARY_PATH", f"{install}/lib", ":")
     first("PATH", f"{install}/bin", ":")
+    out["CONFIG_SITE"] = str(install.parent / SITE_FILE)
     return out
+
+
+def site_text(stack_site: str | None, install: Path) -> str:
+    """The pass's config.site: the stack's (its -std=c++20 and --enable-new-dtags) first, then the pass's flags,
+    which the stack's would otherwise overwrite."""
+    lines = ["# csdebug runtime: the stack's site file, then the pass's flags (the stack's sets them outright)"]
+    if stack_site:
+        lines.append(f'test -r "{stack_site}" && . "{stack_site}"')
+    lines += [
+        f'CXXFLAGS="$CXXFLAGS {CXXFLAGS} {assert_flags()}"',
+        f'CFLAGS="$CFLAGS {CXXFLAGS}"',
+        f'LDFLAGS="$LDFLAGS {LDFLAGS} -L{install}/lib"',
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_site(folder: Path, env: Mapping[str, str]) -> Path:
+    """Write the pass's config.site into the pass folder, reading the stack's CONFIG_SITE from env (never itself)."""
+    site = folder / SITE_FILE
+    stack_site = env.get("CONFIG_SITE")
+    if stack_site and Path(stack_site) == site:
+        stack_site = None
+    site.parent.mkdir(parents=True, exist_ok=True)
+    site.write_text(site_text(stack_site, folder / "install"), encoding="utf-8")
+    return site
+
+
+def has_ubsan(nm_output: str) -> bool:
+    """True when `nm -D` output names a UBSan handler: the library was compiled with the checks."""
+    return "__ubsan_handle_" in nm_output
+
+
+def check_instrumented(checkout: Path, package: str, install: Path, env: Mapping[str, str]) -> None:
+    """Every library the package installs must call UBSan's handlers; one that doesn't was built without the checks."""
+    for name in layout.libraries(checkout, package):
+        lib = install / "lib" / f"{name}.so"
+        if not lib.is_file():
+            raise BuildError(f"{package}: {lib.name} was not installed")
+        nm = subprocess.run(["nm", "-D", str(lib)], env=dict(env), capture_output=True, text=True, timeout=300)
+        if not has_ubsan(nm.stdout):
+            raise BuildError(f"{package}: {lib.name} has no UBSan checks: the pass's flags did not reach its build")
 
 
 def _log_name(package: str) -> str:
@@ -97,8 +146,10 @@ def _steps(steps: list[list[str]], cwd: Path, env: Mapping[str, str], log: Path,
 
 
 def build_package(checkout: Path, package: str, folder: Path, env: Mapping[str, str], jobs: int) -> None:
-    """autogen.sh --prefix=<install>, make, make install, in a fresh build/<package> folder."""
+    """autogen.sh --prefix=<install>, make, make install, in a fresh build/<package> folder; then the check that its
+    libraries carry the UBSan checks."""
     install = folder / "install"
+    write_site(folder, env)
     work = folder / "build" / package.replace("/", "_")
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -110,6 +161,7 @@ def build_package(checkout: Path, package: str, folder: Path, env: Mapping[str, 
         ["make", "install"],
     ]
     _steps(steps, work, build_env(env, install), log, package)
+    check_instrumented(checkout, package, install, env)
 
 
 def build_canary(folder: Path, env: Mapping[str, str]) -> Path:

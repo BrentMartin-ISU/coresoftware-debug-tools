@@ -63,11 +63,34 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
   the bad entry.
 - **The slow sweep test writes its baseline inside its temporary clone.** Harmless (the clone is thrown away).
 
+## Building and testing on the cluster
+
+- **The venv's Python needs the stack sourced.** `install.py` makes `.venv` from the stack's Python 3.13 with
+  `--copies`, but `libpython3.13.so.1.0` stays in the stack, so `.venv/bin/python` (and `pytest`, `csdebug`) fail with
+  "cannot open shared object file" in a fresh shell. Do: source `sphenix_setup.sh -n <release>` first. Fix: say so in
+  the README's Tests section and in `install.py`'s closing lines, or set the library path in the venv's activate.
+  The same cause fails `tests/test_runtime_build.py::test_timeout_stops_the_whole_step` on the cluster: it runs
+  `sys.executable` with `{"PATH": ...}` only, so the child exits 127 (no libpython) instead of timing out. Fix: pass
+  `LD_LIBRARY_PATH` through in that env.
+- **The stack's `PYTHONPATH` breaks pytest in the venv.** Once the stack is sourced, its `site-packages` comes before
+  the venv's, and `python -m pytest` dies at start loading the `pytest11` entry point `platformdirs.pytest_plugin`
+  (`ModuleNotFoundError`), so no test runs. Do: `unset PYTHONPATH` after sourcing the stack (the fast suite then
+  passes, 227 tests, checked 2026-12-14). Fix: have `install.py` and the README do it, or run the tests with `python -I`
+  / `-E`. Not checked yet: whether `csdebug runtime` and the `stack` tests need the stack's `PYTHONPATH` for ROOT.
+
+- **Fixed 2026-12-14: the stack's `config.site` overwrote the pass's flags.** `CONFIG_SITE` (in the stack's `etc/`)
+  sets `CXXFLAGS="-g -O2 -std=c++20"` and `LDFLAGS='-Wl,--enable-new-dtags'` outright, and configure reads it after the
+  environment, so every package was built without `-fsanitize=undefined` (0 `__ubsan` symbols); only the canary, built
+  apart, had the checks, so "canary reported" and "library: ours" held for a run that checked nothing. Fix: the pass
+  writes `<pass folder>/config.site` (the stack's, then its own flags) and points `CONFIG_SITE` at it, and each
+  installed library must call `__ubsan_handle_*` or the build stops. Runs before this fix need redoing. Watch: the
+  packages build with `-Werror`, and `-O1` with UBSan may warn where `-O2` didn't.
+
 ## Runtime analyzer: the recoverable assertions (`csdebug_assert.h`, 2026-12-14)
 
 UBSan can't see a `std::array` or `std::vector` read one past the end through `operator[]` (its `bounds` check
-allows index `size()` when only a reference is taken; checked with the stack's GCC 14.2 on a small program and on the
-`jets` chain, which reaches `StreakSidebandFilter.cc:83` and reported only the canary). Plain `-D_GLIBCXX_ASSERTIONS`
+allows index `size()` when only a reference is taken; checked with the stack's GCC 14.2 on a small program; a `jets`
+chain run can't confirm it until the packages really carry the checks, see the `config.site` entry above). Plain `-D_GLIBCXX_ASSERTIONS`
 sees it but aborts at the first failure. The ubsan pass now carries the assertions in a form that reports and goes
 on (see the design, "Next" item 1). Open:
 

@@ -183,15 +183,18 @@ The static sweep's findings already use the same record, which is what makes the
 
    | Bug | Package | Reached by the KFP chain? | Runtime check that can see it |
    |---|---|---|---|
-   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (a `std::array` row read one past its end) | jetbackground | no: the `jets` chain | Not UBSan (checked 2026-12-14 with the stack's GCC 14.2: `bounds` allows index `size()` when `operator[]` returns a reference, and the first `jets` run reported only the canary). The recoverable assertions in the ubsan pass (`csdebug_assert.h`) report it and go on. Reached when a good-status phi-bin-0 OHCal tower has at least `minStreakTwrEne` (0.6 GeV): both neighbours are read before the `if`, so no beam background is needed. ASan misses it except in the last eta row (the read lands in the next row) |
+   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (a `std::array` row read one past its end) | jetbackground | no: the `jets` chain | Not UBSan (checked 2026-12-14 with the stack's GCC 14.2: `bounds` allows index `size()` when `operator[]` returns a reference). The first `jets` run can't confirm it: its package had no checks (see the note below the table). The recoverable assertions in the ubsan pass (`csdebug_assert.h`) report it and go on. Reached when a good-status phi-bin-0 OHCal tower has at least `minStreakTwrEne` (0.6 GeV): both neighbours are read before the `if`, so no beam background is needed. ASan misses it except in the last eta row (the read lands in the next row) |
    | `EventEvaluator.cc:539`: `>` for `>=`, writes one past a `new float[_maxNHits]` array | g4eval (simulation) | no | ASan only (a heap array: UBSan can't see its size); needs an event with 10000 hits |
    | `GlobalVertexMapv1::CopyTo`: clone leaked for a vertex with no sub-vertices | globalvertex (called from CaloEmbedding) | library loaded, function not called | ASan's leak check; needs the embedding chain |
    | PID on intermediates (KFParticle `usePID`) | KFParticle_sPHENIX | yes | none: a logic bug |
    | `PHSimpleVertexFinder`: loosened DCA cut kept for later crossings | trackreco | yes | none: a logic bug |
    | `TpcClusterizer.cc:1615`: alignment left off after a skipped laser event | tpc | yes | none: a logic bug |
 
-   So the first KFP run (UBSan, 50 events, only the canary reported) could not have found any of them: that result
-   is expected, not evidence the chain is clean. Finding them needs new passes and chains (see "Next" below).
+   So the first KFP run could not have found any of them: that result
+   is expected, not evidence the chain is clean. **Later found (2026-12-14): that run, and the first `jets` run, had no
+   checks in the packages at all.** The stack's `config.site` overwrote the pass's `CXXFLAGS` and `LDFLAGS`, so only
+   the canary (built apart) was instrumented. Fixed: the pass writes its own site file, and every installed library is
+   checked for UBSan's handlers. Both runs need redoing. Finding them needs new passes and chains (see "Next" below).
 
 ### 9. Tests
 
@@ -223,8 +226,9 @@ The static sweep's findings already use the same record, which is what makes the
 
 To reach the bugs in success item 3, in order of cost:
 1. **The `jets` chain** (built 2026-12-14: `chains/jets/`, the macros repository's calo jet production macro, which
-   runs `StreakSidebandFilter`; only `jetbackground` rebuilt). Result 2026-12-14 (p+p calo input, the filter ran on every
-   event): only the canary reported, and a small program confirmed UBSan can't see this read.
+   runs `StreakSidebandFilter`; only `jetbackground` rebuilt). Its first run had no
+   checks in its package (the `config.site` problem above), so it says nothing. A small program
+   confirmed UBSan can't see this read.
    **Done instead of a stop pass:** recoverable assertions in the ubsan pass. `-D_GLIBCXX_ASSERTIONS -include
    csdebug_assert.h` (C++ only) redefines `__glibcxx_assert` so a failed check calls `csdebug_assert_fail`
    (`assert_handler.cc`, `libcsdebug_assert.so`, linked into every checked package through `LIBS`). It writes one

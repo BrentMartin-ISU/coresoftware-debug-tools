@@ -31,6 +31,33 @@ def test_assertions_cxx_only_and_linked(tmp_path):
     assert out["LIBS"] == "-lcsdebug_assert -lm"
 
 
+def test_config_site_carries_the_flags(tmp_path):
+    # the stack's CONFIG_SITE sets CXXFLAGS and LDFLAGS outright, overwriting the environment's: the pass's own site
+    # file reads the stack's first, then adds the pass's flags, and the build points CONFIG_SITE at it
+    stack_site = "/cvmfs/x/core/etc/config.site"
+    out = build.build_env({"CONFIG_SITE": stack_site}, tmp_path / "install")
+    assert out["CONFIG_SITE"] == str(tmp_path / build.SITE_FILE)
+    site = build.write_site(tmp_path, {"CONFIG_SITE": stack_site}).read_text()
+    lines = site.splitlines()
+    sourced = next(i for i, line in enumerate(lines) if stack_site in line)
+    cxx = next(i for i, line in enumerate(lines) if line.startswith("CXXFLAGS="))
+    assert sourced < cxx  # the stack's first, so the pass's flags win
+    assert '"$CXXFLAGS ' in lines[cxx] and build.CXXFLAGS in lines[cxx] and "-D_GLIBCXX_ASSERTIONS" in lines[cxx]
+    assert f"-L{tmp_path / 'install'}/lib" in site and build.LDFLAGS in site
+    assert "-include" not in next(line for line in lines if line.startswith("CFLAGS="))
+
+
+def test_config_site_never_reads_itself(tmp_path):
+    site = build.write_site(tmp_path, {"CONFIG_SITE": str(tmp_path / build.SITE_FILE)})
+    assert ". " not in site.read_text()  # a second build_package call must not make it source itself
+    assert "CXXFLAGS=" in build.write_site(tmp_path, {}).read_text()  # no stack site: the pass's flags alone
+
+
+def test_has_ubsan():
+    assert build.has_ubsan("                 U __ubsan_handle_type_mismatch_v1\n0000 T _ZN3Foo3barEv\n")
+    assert not build.has_ubsan("0000 T _ZN3Foo3barEv\n                 U _Znwm\n")
+
+
 def test_assertion_files_ship():
     here = Path(build.__file__).parent
     assert (here / build.ASSERT_HEADER).is_file() and (here / build.ASSERT_FILE).is_file()

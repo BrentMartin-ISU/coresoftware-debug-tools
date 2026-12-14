@@ -26,9 +26,9 @@ merged with the static sweep, with both run in parallel.
 
 - Local or macOS runs.
 - ASan (use-after-free, leaks): a later pass of its own.
-- The `_GLIBCXX_ASSERTIONS` pass (vector and container bounds). A failed assertion aborts the process, so it is a
-  "stop" design. Brent, 2026-12-14: build the no-stop pass first, and decide from its results whether the stop pass is
-  needed. Its open questions (rerun past an abort or not; a canary that can't fault) wait until then.
+- A "stop" `_GLIBCXX_ASSERTIONS` pass (plain, the first failure aborts). Not needed (2026-12-14): the ubsan pass now
+  carries the assertions in a no-stop form (`csdebug/runtime/csdebug_assert.h`, see "Next" item 1), so container
+  bounds are checked across the whole run in the same build.
 - Spreading runs over cluster batch jobs: single-node runs first.
 - Building in RAM (Brent, 2026-12-14): later, the build folders go to memory (for example `/dev/shm` or the node's
   tmpfs) to cut disk writes, since this tool rebuilds packages for testing and throws the builds away. For now they
@@ -183,7 +183,7 @@ The static sweep's findings already use the same record, which is what makes the
 
    | Bug | Package | Reached by the KFP chain? | Runtime check that can see it |
    |---|---|---|---|
-   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (a `std::array` row read one past its end) | jetbackground | no: the `jets` chain | UBSan `bounds` may already see it (unverified: GCC 14's `std::array::operator[]` indexes a C array of known size; check: the `jets` chain on the cluster); `_GLIBCXX_ASSERTIONS` surely. Only when a phi-bin-0 tower passes the streak cut (beam-background events). ASan misses it except in the last eta row (the read lands in the next row) |
+   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (a `std::array` row read one past its end) | jetbackground | no: the `jets` chain | Not UBSan (checked 2026-12-14 with the stack's GCC 14.2: `bounds` allows index `size()` when `operator[]` returns a reference, and the first `jets` run reported only the canary). The recoverable assertions in the ubsan pass (`csdebug_assert.h`) report it and go on. Reached when a good-status phi-bin-0 OHCal tower has at least `minStreakTwrEne` (0.6 GeV): both neighbours are read before the `if`, so no beam background is needed. ASan misses it except in the last eta row (the read lands in the next row) |
    | `EventEvaluator.cc:539`: `>` for `>=`, writes one past a `new float[_maxNHits]` array | g4eval (simulation) | no | ASan only (a heap array: UBSan can't see its size); needs an event with 10000 hits |
    | `GlobalVertexMapv1::CopyTo`: clone leaked for a vertex with no sub-vertices | globalvertex (called from CaloEmbedding) | library loaded, function not called | ASan's leak check; needs the embedding chain |
    | PID on intermediates (KFParticle `usePID`) | KFParticle_sPHENIX | yes | none: a logic bug |
@@ -223,10 +223,15 @@ The static sweep's findings already use the same record, which is what makes the
 
 To reach the bugs in success item 3, in order of cost:
 1. **The `jets` chain** (built 2026-12-14: `chains/jets/`, the macros repository's calo jet production macro, which
-   runs `StreakSidebandFilter`; only `jetbackground` rebuilt). Run it under the existing UBSan pass first: if UBSan
-   reports `StreakSidebandFilter.cc:83`, no new pass is needed. If it stays clean on beam-background events, add the
-   assertions pass (`-D_GLIBCXX_ASSERTIONS`, a "stop" pass: the first failure aborts). Either result is the first proof
-   of whether the tool finds a real bug. Note: `csdebug/cases/streak_neighbor_wrap.cc` rebuilds the bug with
+   runs `StreakSidebandFilter`; only `jetbackground` rebuilt). Result 2026-12-14 (p+p calo input, the filter ran on every
+   event): only the canary reported, and a small program confirmed UBSan can't see this read.
+   **Done instead of a stop pass:** recoverable assertions in the ubsan pass. `-D_GLIBCXX_ASSERTIONS -include
+   csdebug_assert.h` (C++ only) redefines `__glibcxx_assert` so a failed check calls `csdebug_assert_fail`
+   (`assert_handler.cc`, `libcsdebug_assert.so`, linked into every checked package through `LIBS`). It writes one
+   report per call site, in UBSan's format, to the run's `ubsan.assert`, and returns, so the run goes on. Proven on the
+   stack (plain UBSan silent; plain assertions abort; this reports once and runs to the end); the stack test
+   `test_assertions_report_and_go_on` keeps it. Next: rerun the `jets` chain to see `StreakSidebandFilter.cc:83`.
+   Note: `csdebug/cases/streak_neighbor_wrap.cc` rebuilds the bug with
    `std::vector`, but the real code uses `std::array`; the case should follow the real type (its static-sweep
    expectation must then be rechecked).
 2. **An ASan pass** (heap bounds, use-after-free, leaks): sees `EventEvaluator.cc:539` and `CopyTo`, but needs ASan

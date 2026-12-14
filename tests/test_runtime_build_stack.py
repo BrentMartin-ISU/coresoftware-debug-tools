@@ -33,6 +33,46 @@ int main(int argc, char **argv)
 """
 
 
+STREAK = r"""
+#include <array>
+#include <cstdio>
+struct Tower { float energy; };
+// StreakSidebandFilter.cc:83: the neighbour below phi bin 0 is index size(), one past the row
+__attribute__((noinline)) float down(const std::array<std::array<Tower, 64>, 24>& towers, std::size_t iPhi)
+{
+  const std::size_t iDown = (iPhi == 0) ? towers.front().size() : iPhi - 1;
+  return towers[3][iDown].energy;
+}
+int main()
+{
+  static std::array<std::array<Tower, 64>, 24> towers{};
+  float sum = 0;
+  for (int event = 0; event < 3; ++event) sum += down(towers, 0);
+  std::printf("reached the end %g\n", sum);
+  return 0;
+}
+"""
+
+
+def test_assertions_report_and_go_on(tmp_path):
+    # UBSan alone is silent on this read (bounds allows one past the end through a reference); the recoverable
+    # assertions report it once per call site and the program runs to its end
+    env = build.build_env(stack.stack_env(stack.release()), tmp_path / "install")
+    build.build_assert_handler(tmp_path, env)
+    (tmp_path / "streak.cc").write_text(STREAK)
+    lib = tmp_path / "install" / "lib"
+    flags = [*env["CXXFLAGS"].split(), *env["LDFLAGS"].split()]
+    compile_ = ["g++", *flags, "-o", "streak", "streak.cc", *env["LIBS"].split(), f"-Wl,-rpath,{lib}"]
+    subprocess.run(compile_, cwd=tmp_path, env=env, check=True, timeout=120)
+    log = tmp_path / build.ASSERT_LOG
+    run_env = {**env, "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=0", "CSDEBUG_ASSERT_LOG": str(log)}
+    p = subprocess.run([str(tmp_path / "streak")], env=run_env, capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0 and "reached the end" in p.stdout, p.stderr
+    text = log.read_text()
+    assert text.count("runtime error: libstdc++ assertion '__n < this->size()'") == 1, text  # 3 calls, 1 site
+    assert re.search(r"#0 0x[0-9a-f]+ in ", text), text
+
+
 def test_canary_reports(tmp_path):
     env = stack.stack_env(stack.release())
     lib = build.build_canary(tmp_path, env)

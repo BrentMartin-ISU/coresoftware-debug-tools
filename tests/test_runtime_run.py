@@ -20,6 +20,7 @@ def test_run_env(tmp_path):
     for option in ("print_stacktrace=1", "halt_on_error=0", f"log_path={tmp_path}/ubsan"):
         assert option in out["UBSAN_OPTIONS"]
     assert out["CSDEBUG_CANARY"] == f"{INSTALL}/lib/libcsdebug_canary.so"
+    assert out["CSDEBUG_ASSERT_LOG"] == f"{tmp_path}/ubsan.assert"
     assert env["LD_LIBRARY_PATH"] == "/opt/lib"  # not changed
 
 
@@ -43,6 +44,15 @@ def test_first_summary_good_run():
     )
     text = "\n".join(lines)
     assert code == 0 and "2 runtime errors" in text and "canary: reported" in text and "t: libtrack_reco ours" in text
+    assert "assertions" not in text
+
+
+def test_first_summary_counts_assertions():
+    report = "/x/c++/14.2.0/array:208:1: runtime error: libstdc++ assertion '__n < this->size()' failed in f\n"
+    stdout = f"CSDEBUG_LIB {INSTALL}/lib/libtrack_reco.so\n"
+    lines, _ = run.first_summary([CANARY, report], stdout, {"t": ["libtrack_reco"]}, INSTALL, [], 0)
+    text = "\n".join(lines)
+    assert "2 runtime errors" in text and "1 of them libstdc++ assertions" in text
 
 
 def test_first_summary_release_copy_or_no_canary_is_exit_1():

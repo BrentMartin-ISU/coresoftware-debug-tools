@@ -62,3 +62,25 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
 - **`--stub` appends in place, not atomically.** An interrupted write can leave a half entry; the next load then names
   the bad entry.
 - **The slow sweep test writes its baseline inside its temporary clone.** Harmless (the clone is thrown away).
+
+## Runtime analyzer: the recoverable assertions (`csdebug_assert.h`, 2026-12-14)
+
+UBSan can't see a `std::array` or `std::vector` read one past the end through `operator[]` (its `bounds` check
+allows index `size()` when only a reference is taken; checked with the stack's GCC 14.2 on a small program and on the
+`jets` chain, which reaches `StreakSidebandFilter.cc:83` and reported only the canary). Plain `-D_GLIBCXX_ASSERTIONS`
+sees it but aborts at the first failure. The ubsan pass now carries the assertions in a form that reports and goes
+on (see the design, "Next" item 1). Open:
+
+- **A report's own location is the libstdc++ header,** not the package: `.../c++/14.2.0/array:208:1: runtime error:
+  libstdc++ assertion ...`. The line in the package is the first frame inside it. A report parser that groups by the
+  report line puts every assertion in "outside"; it has to take the first frame in a checked package instead.
+- **Frames in package libraries are not named in the log.** UBSan's symbolizer has started before they load, so their
+  frames read `<null> (libjetbackground.so+0x1199)`. `addr2line -f -C -i -e <library> <offset - 1>` names them,
+  inlined callers included (checked: it gives the package line under `std::array::operator[]`). Fix: symbolise those
+  frames when the logs are read.
+- **One report per call site, not per event.** A bug that fires every event is one line; the count of firings is not
+  kept. Add a counter per site, written at exit, if the counts matter.
+- **Only code compiled in the checked packages is checked.** A container read inside a release library (an unchecked
+  package) is not seen, as with UBSan.
+- **Not yet run on a chain:** the next `jets` run is its first real use (the stack test `test_assertions_report_and_go_on`
+  covers a small program).

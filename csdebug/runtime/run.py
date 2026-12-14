@@ -39,6 +39,7 @@ def run_env(env: Mapping[str, str], install: Path, run_dir: Path, canary: Path) 
     for name, value in (("LD_LIBRARY_PATH", f"{install}/lib"), ("ROOT_INCLUDE_PATH", f"{install}/include")):
         out[name] = value + (":" + env[name] if env.get(name) else "")
     out["UBSAN_OPTIONS"] = f"print_stacktrace=1:halt_on_error=0:log_path={run_dir}/ubsan"
+    out["CSDEBUG_ASSERT_LOG"] = str(run_dir / build.ASSERT_LOG)
     out["CSDEBUG_CANARY"] = str(canary)
     return out
 
@@ -71,8 +72,11 @@ def first_summary(
         more = " ..." if len(mixed) > 10 else ""
         lines.append(f"MIXED: {len(mixed)} headers differ from the release: {', '.join(mixed[:10])}{more}")
     errors = sum(text.count("runtime error:") for text in ubsan)
+    asserts = sum(text.count("runtime error: libstdc++ assertion") for text in ubsan)
     canary = any(CANARY_REPORT.search(text) for text in ubsan)
     lines.append(f"{errors} runtime errors (the canary's included) in {len(ubsan)} log files")
+    if asserts:
+        lines.append(f"  {asserts} of them libstdc++ assertions (container bounds; one per call site)")
     lines.append(
         "canary: reported (the checks were active)" if canary else "canary: MISSING: the checks were not active"
     )
@@ -145,6 +149,7 @@ def main(argv: list[str]) -> int:
         print(f"runtime: building the canary and {len(packages)} packages in {folder}", flush=True)
         build.reset_install(folder)
         canary = build.build_canary(folder, env)
+        build.build_assert_handler(folder, env)  # before the packages: they all link it
         for package in packages:
             print(f"runtime: building {package}", flush=True)
             build.build_package(checkout, package, folder, env, args.jobs)

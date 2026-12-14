@@ -23,6 +23,20 @@ def test_build_env_flags_and_paths(tmp_path):
     assert env == {"PATH": "/usr/bin", "LD_LIBRARY_PATH": "/opt/lib", "CPPFLAGS": "-DX"}  # not changed
 
 
+def test_assertions_cxx_only_and_linked(tmp_path):
+    out = build.build_env({"LIBS": "-lm"}, tmp_path / "install")
+    header = Path(build.__file__).resolve().parent / build.ASSERT_HEADER
+    assert "-D_GLIBCXX_ASSERTIONS" in out["CXXFLAGS"] and f"-include {header}" in out["CXXFLAGS"]
+    assert "-include" not in out["CFLAGS"]  # a C file can't take the C++ header
+    assert out["LIBS"] == "-lcsdebug_assert -lm"
+
+
+def test_assertion_files_ship():
+    here = Path(build.__file__).parent
+    assert (here / build.ASSERT_HEADER).is_file() and (here / build.ASSERT_FILE).is_file()
+    assert build.ASSERT_LOG.startswith("ubsan.")  # read with the UBSan logs
+
+
 def test_pass_flags():
     assert "-fsanitize=undefined" in build.CXXFLAGS and "-g" in build.CXXFLAGS.split()
     assert "-fno-omit-frame-pointer" in build.CXXFLAGS and build.LDFLAGS == "-fsanitize=undefined"

@@ -1,9 +1,10 @@
 # Development tools (pytest, ruff, pre-commit; setuptools to install csdebug itself) with every dependency,
-# hash-pinned, Linux.
-# Install: python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt
-#          .venv/bin/pip install --no-build-isolation --no-deps -e .
+# hash-pinned, Linux x86_64 and macOS (arm64, x86_64).
+# Install: python3 install.py, which makes .venv and runs .venv/bin/pip install --require-hashes -r requirements-dev.txt
 # Generated 2026-12-13: pip download --no-deps --only-binary=:all: of these pins (the versions dev-tools pins), then
-# sha256 of each wheel; pyyaml carries its CPython 3.12 (CI) and 3.14 wheels. Regenerate the same way to upgrade.
+# sha256 of each wheel. ruff and pyyaml are the only platform wheels: ruff carries one per OS and CPU, pyyaml its
+# CPython 3.12 (CI), 3.13 (Homebrew's usual) and 3.14 wheels for each. The macOS hashes (2026-12-14) are PyPI's
+# JSON `digests` (https://pypi.org/pypi/<name>/<version>/json). Regenerate the same way to upgrade.
 cfgv==3.5.0 --hash=sha256:a8dc6b26ad22ff227d2634a65cb388215ce6cc96bbcc5cfde7641ae87e8dacc0
 distlib==0.4.5 --hash=sha256:5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61
 filelock==4.5.0 --hash=sha256:a8ddb01559ffd4c9c946fca85ab44e6f02510d6274b95a6a6c465644b953fa36
@@ -17,7 +18,19 @@ pre-commit==4.7.0 --hash=sha256:2e229038ad3656081b70c27913157e4b636ef306f643f024
 pygments==2.21.0 --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9
 pytest==9.2.0 --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588
 python-discovery==1.9.11 --hash=sha256:d6807cc4100f1479bf06e0758bccd07e51781da9562cae90ab24252516f0fc66
-pyyaml==6.0.4 --hash=sha256:c604dc2613c417130479cdd6e55c2faa691b6365aa82b3dafddfcecc2eaf1ac7 --hash=sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0
-ruff==0.17.7 --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f
+pyyaml==6.0.4 \
+    --hash=sha256:c604dc2613c417130479cdd6e55c2faa691b6365aa82b3dafddfcecc2eaf1ac7 \
+    --hash=sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0 \
+    --hash=sha256:50588147ab2c6a59b5f990a4905db80899a6c2bd197e046a6201f1e67587e794 \
+    --hash=sha256:1088ad740f50c13178dad16fbc2fa1f634c791d42c7009fdb390e38e5b90b788 \
+    --hash=sha256:4d30c2f186612bd2f9f07c08a4c96721af59cfc8da3ec7cb27dfa2834e8bb019 \
+    --hash=sha256:61eef2f08e977b725f37a8d1663f5a222c6f09207ac0794030d5fca062e7c96e \
+    --hash=sha256:9d4211f080920629a90c9e31c51e326fb70cfae38f18d4128b9913c23642bace \
+    --hash=sha256:4a329472db6c8858ebd94f2214a54c8bff8f035a6cc7af1ab39cc1b33a5f0e56 \
+    --hash=sha256:7335809813ec838d9cd334b1744cda33deb141c9ef23a9c0df371c37980d3851
+ruff==0.17.7 \
+    --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f \
+    --hash=sha256:e0c44e4a0c62d8e14a33bae9858f95877c84eacc88caee8bc9e03a1bec3eb238 \
+    --hash=sha256:3a1bbc782cf763ebb988372c60d63ec789b57909acbe755e68d1c1a797f0c90e
 setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
 virtualenv==21.17.3 --hash=sha256:f5b1a2beba2fcb0c0c2a2eed7ba25af330f213d67b31eb6ffca64a3151fe7997

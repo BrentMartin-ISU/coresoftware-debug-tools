@@ -20,6 +20,14 @@ def test_ci_runs_lint_tests_scrub():
     assert re.search(r"^on:\s*\n\s+push:", text, re.M) and "pull_request:" in text
 
 
+def test_ci_runs_install_twice_from_elsewhere():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    job = text[text.index("\n  checks:") : text.index("\n  cases:")]
+    command = 'python "$GITHUB_WORKSPACE/install.py"'
+    assert job.count(command) >= 2
+    assert job.index("cd /") < job.index(command)
+
+
 def test_ci_reaches_no_private_machine():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "cvmfs" not in text.lower()

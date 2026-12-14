@@ -1,0 +1,155 @@
+"""Set up a clone of coresoftware-debug-tools: the second of the two setup commands.
+
+    git clone <this repository> coresoftware-debug-tools
+    python3 coresoftware-debug-tools/install.py
+
+It makes .venv beside this file, installs the hash-pinned development tools and csdebug (editable) into it, installs
+the commit hooks, copies config.example.toml to config.local.toml when that is missing (macOS: STACK = "none") and
+reports the analyzer tools it finds. Linux, WSL and macOS; safe to run again. It never installs system packages: it
+prints the line to run instead.
+
+To add a step: write step_<name>(root, system) -> str (the status line it prints) and add one line to STEPS.
+"""
+
+from __future__ import annotations  # so an old Python still parses this file and check_python can say what is wrong
+
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+import venv
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MIN_PYTHON = (3, 12)
+# The example's STACK line; macOS gets STACK = "none" in its place (no CVMFS there: the tools come from PATH).
+EXAMPLE_STACK_LINE = '# STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"'
+MAC_TOOLS = ("clang-tidy", "run-clang-tidy")
+
+
+def check_python(version: tuple[int, int], system: str) -> str | None:
+    """Why this Python or OS can't run the install, or None when it can."""
+    if system == "Windows":
+        return "on Windows, run install.py inside WSL (open a WSL shell in this folder)"
+    if tuple(version) < MIN_PYTHON:
+        return f"Python {version[0]}.{version[1]} found; csdebug needs 3.12 or newer"
+    return None
+
+
+def make_config(root: Path, system: str) -> str:
+    """Copy config.example.toml to config.local.toml when that is missing; an existing one is never touched."""
+    target = root / "config.local.toml"
+    if target.exists():
+        return "kept config.local.toml"
+    text = (root / "config.example.toml").read_text(encoding="utf-8")
+    if system == "Darwin":
+        if EXAMPLE_STACK_LINE not in text:
+            raise RuntimeError(f"config.example.toml has no line {EXAMPLE_STACK_LINE!r}: update install.py to match")
+        text = text.replace(EXAMPLE_STACK_LINE, 'STACK = "none"')
+    target.write_text(text, encoding="utf-8")
+    note = ' (STACK = "none": tools from PATH, no CVMFS on macOS)' if system == "Darwin" else ""
+    return "made config.local.toml" + note
+
+
+def tool_report(system: str, which=shutil.which, exists=os.path.exists) -> list[str]:
+    """What the analyzer will use here, as lines to print. Reports only: a missing tool is not an error."""
+    if system == "Darwin":
+        missing = [tool for tool in MAC_TOOLS if not which(tool)]
+        if not missing:
+            return [f"{tool}: {which(tool)}" for tool in MAC_TOOLS]
+        return [
+            f"{', '.join(missing)} not on PATH (csdebug cases needs LLVM 20); to add them:",
+            "  brew install llvm@20",
+            '  export PATH="$(brew --prefix llvm@20)/bin:$PATH"   # in ~/.zshrc to keep it',
+        ]
+    from csdebug import settings  # standard library only, so it works before the venv exists
+
+    script = settings.setup_script(settings.load_config())
+    if script is None:
+        return [f'STACK = "none": clang-tidy from PATH: {which("clang-tidy") or "not found"}']
+    if exists(script):
+        return [f"sPHENIX stack: {script}"]
+    return [
+        f"sPHENIX stack not found ({script}): sweep and the stack tests need it;",
+        '  csdebug cases runs without it with STACK = "none" in config.local.toml',
+    ]
+
+
+def venv_python(root: Path) -> Path:
+    return root / ".venv" / "bin" / "python"
+
+
+def run(root: Path, *args) -> None:
+    """Run a command from the clone (never a shell, so paths with spaces are safe); a failure stops the install."""
+    subprocess.run([str(arg) for arg in args], cwd=root, check=True)
+
+
+def step_venv(root: Path, system: str) -> str:
+    if venv_python(root).exists():
+        return "kept .venv"
+    venv.EnvBuilder(with_pip=True).create(root / ".venv")  # also repairs a half-made .venv
+    return "made .venv"
+
+
+def step_dev_tools(root: Path, system: str) -> str:
+    run(root, venv_python(root), "-m", "pip", "install", "-q", "--require-hashes", "-r", "requirements-dev.txt")
+    return "pinned tools installed (requirements-dev.txt)"
+
+
+def step_csdebug(root: Path, system: str) -> str:
+    run(root, venv_python(root), "-m", "pip", "install", "-q", "--no-build-isolation", "--no-deps", "-e", ".")
+    return "csdebug installed (editable)"
+
+
+def step_hooks(root: Path, system: str) -> str:
+    run(root, root / ".venv" / "bin" / "pre-commit", "install")
+    return "commit hooks installed (.pre-commit-config.yaml)"
+
+
+def step_config(root: Path, system: str) -> str:
+    return make_config(root, system)
+
+
+def step_tools(root: Path, system: str) -> str:
+    return "\n  ".join(tool_report(system))
+
+
+def next_line(root: Path) -> str:
+    """What to run after the install, pasteable even when the clone's path has spaces."""
+    return (
+        f"Next: source {shlex.quote(str(root / '.venv/bin/activate'))} (or add .venv/bin to PATH), then csdebug --help"
+    )
+
+
+STEPS = [
+    ("venv", step_venv),
+    ("dev tools", step_dev_tools),
+    ("csdebug", step_csdebug),
+    ("hooks", step_hooks),
+    ("config", step_config),
+    ("tools", step_tools),
+]
+
+
+def main() -> int:
+    system = platform.system()
+    problem = check_python(sys.version_info[:2], system)
+    if problem:
+        print(f"install.py: {problem}", file=sys.stderr)
+        return 1
+    sys.path.insert(0, str(ROOT))  # csdebug.settings for the tools step, before csdebug is installed
+    for name, step in STEPS:
+        try:
+            status = step(ROOT, system)
+        except subprocess.CalledProcessError as error:
+            print(f"{name}: failed (exit {error.returncode})", file=sys.stderr, flush=True)
+            return error.returncode
+        print(f"{name}: {status}", flush=True)  # before the next step's own output
+    print("\n" + next_line(ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

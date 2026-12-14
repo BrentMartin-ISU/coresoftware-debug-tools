@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: install.py from another folder, twice (the two-command setup, and that a rerun is safe)
+        run: cd / && python "$GITHUB_WORKSPACE/install.py" && python "$GITHUB_WORKSPACE/install.py"
       - name: install the pinned tools
         run: python -m pip install --require-hashes -r requirements-dev.txt
       - name: install csdebug (editable, with the pinned setuptools)

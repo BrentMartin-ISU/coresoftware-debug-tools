@@ -19,7 +19,8 @@ merged with the static sweep, with both run in parallel.
 - Every report is collected and nothing stops the run (the "no stop" design, Brent 2026-12-14). Reports are grouped
   by package, then by Fun4All module.
 - Every package row says whether its checks were really active in that run, proven from the run, not from the list.
-- Results go to the cache folder, never the repository.
+- Results go to the clone's gitignored `out/` folder, never into git. (Changed 2026-12-14 after the first cluster run:
+  `~/.cache` sits in the home folder, whose quota is too small for the builds and runs.)
 
 ## Non-goals (for now)
 
@@ -107,8 +108,8 @@ each header of every coresoftware package that a checked package includes with t
 
 ### 4. Build
 
-There is one pass for now, **ubsan**, with its build and install folder under the cache
-(`<cache>/runtime/ubsan/{build,install}`). The folder is named per pass so the later passes sit beside it. It uses
+There is one pass for now, **ubsan**, with its build and install folder under the clone's `out/`
+(`out/<checkout>-<hash>/runtime/ubsan/{build,install}`). The folder is named per pass so the later passes sit beside it. It uses
 `-fsanitize=undefined` (includes bounds and null), recoverable (`halt_on_error=0`), with `-g` and frame pointers so
 stack traces are usable.
 
@@ -148,7 +149,7 @@ check, message with line numbers normalised). The run also caps the total log si
 
 ### 7. Output
 
-A run writes `<cache>/runtime/<run-id>/`:
+A run writes `out/<checkout>-<hash>/runtime/runs/<run-id>/`:
 - the raw logs;
 - `findings.json`: `csdebug/finding.py` findings with `source = "runtime"` and the stack frames as evidence. Beside
   them go the run's own fields: per finding, count, module, pass and suspect; per run, statuses, MIXED, canary and

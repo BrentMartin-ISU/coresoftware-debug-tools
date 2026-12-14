@@ -8,7 +8,7 @@ from pathlib import Path
 ASSIGN = re.compile(r"^\s*(?P<name>\w+)\s*\+?=(?P<value>.*)$", re.M)
 PKGINCLUDEDIR = re.compile(r"^\$[({]includedir[)}]/(?P<dir>[\w.+-]+)$")
 AC_INIT = re.compile(r"AC_INIT\(\s*\[?(?P<name>[\w.+-]+)\]?")
-INCLUDE = re.compile(r'^\s*#\s*include\s*[<"](?P<name>[^>"]+/[^>"]+)[>"]', re.M)
+INCLUDE = re.compile(r'^\s*#\s*include\s*(?P<open>[<"])(?P<name>[^>"]+)[>"]', re.M)
 SOURCES = ("*.h", "*.hpp", "*.hh", "*.cc", "*.cpp", "*.cxx", "*.C")
 
 
@@ -70,14 +70,18 @@ def differing_headers(checkout: Path, checked: list[str], packages: list[str], r
     for package in packages:
         if package not in checked:
             owned.update(installed_headers(checkout, package))
-    todo = [f for package in checked for f in _sources(checkout / package)]
+    # (file, its installed folder when it is an unchecked header: a quoted "B.h" in it means that folder's B.h)
+    todo: list[tuple[Path, str | None]] = [(f, None) for package in checked for f in _sources(checkout / package)]
     seen: set[str] = set()
     differ = set()
     while todo:
-        path = todo.pop()
+        path, folder = todo.pop()
         if not path.is_file():
             continue
-        for name in INCLUDE.findall(path.read_text(encoding="utf-8", errors="replace")):
+        for m in INCLUDE.finditer(path.read_text(encoding="utf-8", errors="replace")):
+            name = m["name"]
+            if m["open"] == '"' and folder is not None and "/" not in name:
+                name = f"{folder}/{name}"
             if name in seen or name not in owned:
                 continue
             seen.add(name)
@@ -86,5 +90,5 @@ def differing_headers(checkout: Path, checked: list[str], packages: list[str], r
                 continue
             if not theirs.is_file() or theirs.read_bytes() != mine.read_bytes():
                 differ.add(name)
-            todo.append(mine)
+            todo.append((mine, name.rpartition("/")[0] or None))
     return sorted(differ)

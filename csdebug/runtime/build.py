@@ -5,12 +5,15 @@ One pass for now, ubsan: recoverable UBSan (it reports and goes on), with debug 
 traces name functions. <cache>/<checkout>/runtime/ubsan/ holds build/<package>/, install/ and logs/<package>.log.
 """
 
+import os
+import re
 import shutil
+import signal
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-from csdebug import compile_commands
+from csdebug import compile_commands, settings
 
 PASS = "ubsan"
 CXXFLAGS = "-fsanitize=undefined -fno-omit-frame-pointer -g -O1"
@@ -18,6 +21,9 @@ LDFLAGS = "-fsanitize=undefined"
 CANARY_FILE = "canary.cc"
 CANARY_LIB = "libcsdebug_canary.so"
 STEP_TIMEOUT = 3 * 3600  # one configure, make or install step; a hung build stops here
+# The canary's stack frame, with a function name: plain, or demangled inside its unnamed namespace
+# ("(anonymous namespace)::csdebug_canary()"); on one line.
+CANARY_FRAME = re.compile(r"#\d+ 0x[0-9a-f]+ in [^\n]*csdebug_canary[^\n]*canary\.cc:\d+")
 
 
 class BuildError(Exception):
@@ -25,7 +31,15 @@ class BuildError(Exception):
 
 
 def pass_dir(checkout: Path) -> Path:
-    return compile_commands.out_dir(checkout) / "runtime" / PASS
+    """The clone's out/ (gitignored), not ~/.cache: the cluster's home quota is too small for the builds and runs."""
+    return settings.ROOT / "out" / compile_commands.out_dir(checkout).name / "runtime" / PASS
+
+
+def reset_install(folder: Path) -> None:
+    """A fresh install/ for this run: a package an earlier run built (an extra --package) must not stay ahead of
+    the release."""
+    shutil.rmtree(folder / "install", ignore_errors=True)
+    (folder / "install").mkdir(parents=True)
 
 
 def build_env(env: Mapping[str, str], install: Path) -> dict[str, str]:
@@ -55,14 +69,18 @@ def _steps(steps: list[list[str]], cwd: Path, env: Mapping[str, str], log: Path,
         for step in steps:
             out.write(f"$ {' '.join(step)}\n")
             out.flush()
+            # its own process group, so a timeout stops make's children too, not only make
+            p = subprocess.Popen(
+                step, cwd=cwd, env=dict(env), stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+            )
             try:
-                p = subprocess.run(
-                    step, cwd=cwd, env=dict(env), stdout=out, stderr=subprocess.STDOUT, timeout=STEP_TIMEOUT
-                )
+                returncode = p.wait(timeout=STEP_TIMEOUT)
             except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
                 raise BuildError(f"{what}: {step[0]} timed out after {STEP_TIMEOUT} s (log: {log})") from None
-            if p.returncode != 0:
-                raise BuildError(f"{what}: {Path(step[0]).name} failed (exit {p.returncode}; log: {log})")
+            if returncode != 0:
+                raise BuildError(f"{what}: {Path(step[0]).name} failed (exit {returncode}; log: {log})")
 
 
 def build_package(checkout: Path, package: str, folder: Path, env: Mapping[str, str], jobs: int) -> None:

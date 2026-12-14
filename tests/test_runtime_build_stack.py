@@ -43,4 +43,4 @@ def test_canary_reports(tmp_path):
     assert p.returncode == 0, p.stderr
     logs = "".join(f.read_text() for f in tmp_path.glob("ubsan.*"))
     assert re.search(r"canary\.cc:\d+:\d+: runtime error: signed integer overflow", logs), logs
-    assert re.search(r"#\d+ 0x[0-9a-f]+ in \S*csdebug_canary\S* .*canary\.cc:\d+", logs), logs  # a named frame
+    assert build.CANARY_FRAME.search(logs), logs  # a named frame

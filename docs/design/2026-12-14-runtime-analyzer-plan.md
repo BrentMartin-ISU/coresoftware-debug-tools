@@ -57,9 +57,10 @@ macros.
 
 ## Execution order (Brent, 2026-12-14: results sooner)
 
-**Milestone 1, the first cluster run:** Task 2 → Task 3 → Task 4a → Brent runs it on a node.
+**Milestone 1, the first cluster run:** Task 2 → Task 3 → Task 4a → Task F (F1–F5) → Brent runs it on a node.
+(Done early at Brent's request for the rerun: F6–F14, and F15 from the first run.)
 
-**Milestone 2:** Task 1 (its synthetic test text shaped like the first run's real reports, never copied from them) →
+**Milestone 2:** Task F (F6–F14) → Task 1 (its synthetic test text shaped like the first run's real reports, never copied from them) →
 Task 4 (the full version, replacing 4a's summary) → Task 5 → Task 6.
 
 For this plan, Brent reviews each task's staged diff in his editor instead of approving it in chat first.
@@ -90,6 +91,61 @@ For this plan, Brent reviews each task's staged diff in his editor instead of ap
   - Exit 0 when the canary fired and nothing loaded from the release; otherwise 1. Exit 2 when it could not run.
 - [ ] **Step 4: Run them and see them pass,** then the fast suite and ruff.
 - [ ] **Step 5: Stage** the files above.
+
+### Task F: CodeRabbit's findings on PR #4 (marked for correction, 2026-12-14)
+
+The CodeRabbit GitHub app left 14 comments on PR #4. All 14 were checked against the code. Two that Claude first
+judged unreachable (F12, F13) were found real by the blind second check, because `Fun4All_HF.C:536` sets
+`output_dir = outDir`. Each fix comes with a test where there is Python to test; the macro fixes are checked by
+reading, and by the first cluster run.
+
+**Before the first cluster run** (they break or mislead that run):
+- [x] **F1** `tests/test_runtime_build_stack.py:46`: the frame regex can't match a demangled
+  `(anonymous namespace)::csdebug_canary()` (it contains a space), so the canary test fails on a node even when the
+  stacks are readable. Fix: allow spaces in the function field, within one line.
+- [x] **F2** `csdebug/runtime/build.py:72`: `install/` is never reset, so a package rebuilt by an earlier run (for
+  example an extra `--package`) stays ahead of the release in later runs. Fix: a fresh `install/` once per
+  invocation, before the canary. Test: a stale file in `install/` is gone after the reset.
+- [x] **F3** `chains/README.md:31`: ROOT runs in the run folder, so relative paths in the values block resolve there.
+  Fix: say "absolute paths" in the values block's comment and in the README.
+- [x] **F4** `chains/kfp/Fun4All_HF.C:160`: no input (an empty values block, no argument) ends with `Exit(0)`.
+  Fix: `Exit(1)` with "pass an input or set csdebugInputList".
+- [x] **F5** `csdebug/runtime/run.py:121`: a bad `config.local.toml` (an unknown key, invalid TOML) gives a
+  traceback, because `load_config` sits outside the error handling. Fix: move it inside, one line and exit 2. Test:
+  an unknown key gives exit 2 and no traceback.
+
+**Before Milestone 2:**
+- [x] **F6** `csdebug/runtime/build.py:60`: a build step's timeout kills only `make` itself, so its children keep
+  writing. Fix: start each step in its own process group and kill the group on timeout. Test: a step whose child
+  sleeps past the timeout leaves no running child.
+- [x] **F7** `csdebug/runtime/layout.py:11`: the mixed-header check misses bare includes (`<Top.h>` from
+  `include_HEADERS`) and quoted sibling includes (`"B.h"` inside an unchecked header), so a differing header gets no
+  MIXED label. Fix: match bare installed names, and resolve quoted names next to the including header. Tests: both
+  cases are reported.
+
+**The macro** (inherited from kfpcheck's copy. If Brent swaps in his own macro, re-check these against it):
+- [x] **F8** `Fun4All_HF.C:152`: a path containing both `.list` and `.root` (`/data/archive.root/streams.list`)
+  takes both input branches. Fix: choose by the final extension only.
+- [x] **F9** `Fun4All_HF.C:74`: the DST type is matched against the whole path, so a folder name such as
+  `DST_COMBINED/` can turn on the wrong stages. Fix: match the file's basename.
+- [x] **F10** `Fun4All_HF.C:352`: a streaming DST whose name has no known run species skips the TPC unpackers, yet
+  registers the TPC stages after them. Fix: `Exit(1)` naming the file when unpacking is needed and the species is
+  unknown.
+- [x] **F11** `Fun4All_HF.C:546`: the `KFPCHECK_SCENARIO` hook runs after the kappa-CSV check and the NNScaleMap
+  registration, so a scenario can't turn `doRescale` off. csdebug never sets this variable. Fix: remove the
+  kfpcheck-only scenario hook from this copy.
+- [x] **F12** `HF_selections.C:223`: an `outDir` without a trailing slash (`/tmp/results`) gives
+  `/tmp/resultspipi_reco/`. Fix: join as a path.
+- [x] **F13** `HF_selections.C:228` and `:969-970`: `mkdir -p` and `mv` go through the shell, so an `outDir` with a
+  space is split. Fix: `gSystem->mkdir(dir, true)` and `gSystem->Rename`, which also takes the shell out.
+- [x] **F14** `HF_selections.C:228` and the end of `end_kfparticle`: a failed directory creation or final move is
+  ignored, and the macro still prints `Finished` and exits 0. Fix: check both, print the source and destination, and
+  exit 1.
+
+**From the first cluster run** (Brent, 2026-12-14):
+- [x] **F15** `csdebug/runtime/build.py` `pass_dir`: builds and runs went to `~/.cache/csdebug/`, in the home
+  folder, whose quota is too small for them. Fix: the clone's gitignored `out/<checkout>-<hash>/runtime/`. Tests:
+  `pass_dir` is under `out/`, and `out/` is in `.gitignore`.
 
 ---
 
@@ -311,7 +367,7 @@ For this plan, Brent reviews each task's staged diff in his editor instead of ap
     4. `load_chain`;
     5. `differing_headers` (packages that include a MIXED header are suspect);
     6. `build_canary`, then `build_package` for each package in order (a `BuildError` exits 2);
-    7. `root.exe -b -q '<macro>(<args>)'` in `<cache>/runtime/runs/<UTC time>/`, with `run_env` and the timeout;
+    7. `root.exe -b -q '<macro>(<args>)'` in `out/<checkout>-<hash>/runtime/runs/<UTC time>/`, with `run_env` and the timeout;
     8. parse every `ubsan.*` file there;
     9. `group`, then `statuses`;
     10. write `findings.json` (`to_json` plus a `"run"` object: statuses, mixed, canary, exit/signal, seconds, and

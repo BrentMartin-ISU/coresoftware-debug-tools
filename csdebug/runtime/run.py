@@ -3,8 +3,8 @@
     csdebug runtime --chain kfp [--package PKG ...] [-- MACRO ARGS ...]     (from the coresoftware checkout)
 
 Order: the setup check (anything missing: one line each, exit 2) -> the chain file -> the mixed-header check -> the
-canary and each package built into <cache>/<checkout>/runtime/ubsan/install -> the macro run with that install
-first on the library and include paths, UBSan logging to <cache>/<checkout>/runtime/runs/<time>/ -> a summary.
+canary and each package built into out/<checkout>/runtime/ubsan/install (this clone) -> the macro run with that install
+first on the library and include paths, UBSan logging to out/<checkout>/runtime/runs/<time>/ -> a summary.
 MACRO ARGS become the macro's arguments, joined with commas: `-- 100` runs Fun4All_HF.C(100); a string needs its
 C++ quotes: `-- 100 '"my.list"'`.
 
@@ -19,6 +19,7 @@ import platform
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -118,7 +119,12 @@ def main(argv: list[str]) -> int:
         args = parser.parse_args(argv)
     except SystemExit as e:
         return int(e.code or 0)
-    problems = setup.setup_problems(platform.system(), settings.load_config(), os.environ)
+    try:
+        config = settings.load_config()
+    except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
+        print(f"runtime: config.local.toml: {e}", file=sys.stderr)
+        return 2
+    problems = setup.setup_problems(platform.system(), config, os.environ)
     if problems:
         for problem in problems:
             print(f"runtime: {problem}", file=sys.stderr)
@@ -137,6 +143,7 @@ def main(argv: list[str]) -> int:
         )
         folder = build.pass_dir(checkout)
         print(f"runtime: building the canary and {len(packages)} packages in {folder}", flush=True)
+        build.reset_install(folder)
         canary = build.build_canary(folder, env)
         for package in packages:
             print(f"runtime: building {package}", flush=True)

@@ -1,8 +1,12 @@
 """csdebug/runtime/build.py: the build environment and folders of the ubsan pass (no build here: see the stack test)."""
 
+import sys
+import time
 from pathlib import Path
 
-from csdebug import compile_commands
+import pytest
+
+from csdebug import compile_commands, settings
 from csdebug.runtime import build
 
 
@@ -24,12 +28,48 @@ def test_pass_flags():
     assert "-fno-omit-frame-pointer" in build.CXXFLAGS and build.LDFLAGS == "-fsanitize=undefined"
 
 
-def test_pass_dir_in_cache(tmp_path):
+def test_pass_dir_local_not_home(tmp_path, monkeypatch):
+    # the cluster's home quota is small: builds and runs go to the clone's out/ (gitignored), not ~/.cache
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     checkout = tmp_path / "coresoftware"
     folder = build.pass_dir(checkout)
-    assert folder.is_relative_to(compile_commands.out_dir(checkout))
+    assert folder.is_relative_to(settings.ROOT / "out")
+    assert not folder.is_relative_to(Path.home()) or settings.ROOT.is_relative_to(Path.home())
+    assert folder.parent.parent.name == compile_commands.out_dir(checkout).name  # one folder per checkout
     assert folder.parts[-2:] == ("runtime", "ubsan")
+
+
+def test_out_is_gitignored():
+    assert "out/" in (settings.ROOT / ".gitignore").read_text(encoding="utf-8").split()
 
 
 def test_canary_source_ships():
     assert (Path(build.__file__).parent / build.CANARY_FILE).is_file()
+
+
+def test_canary_frame_matches_anonymous_namespace():
+    plain = "    #0 0x7f1 in csdebug_canary /x/csdebug/runtime/canary.cc:12"
+    anon = "    #0 0x7f1 in (anonymous namespace)::csdebug_canary() /x/csdebug/runtime/canary.cc:12"
+    assert build.CANARY_FRAME.search(plain) and build.CANARY_FRAME.search(anon)
+    assert not build.CANARY_FRAME.search("    #0 0x7f1 in csdebug_canary\n/x/canary.cc:12")  # one line only
+
+
+def test_reset_install_removes_earlier_runs(tmp_path):
+    stale = tmp_path / "install" / "lib" / "libtrackbase.so"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("from an earlier run")
+    (tmp_path / "logs").mkdir()
+    build.reset_install(tmp_path)
+    assert not stale.exists() and (tmp_path / "install").is_dir() and (tmp_path / "logs").is_dir()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups: POSIX")
+def test_timeout_stops_the_whole_step(tmp_path, monkeypatch):
+    marker = tmp_path / "child-still-ran"
+    child = f"import time, pathlib; time.sleep(1); pathlib.Path({str(marker)!r}).write_text('x')"
+    parent = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(30)"
+    monkeypatch.setattr(build, "STEP_TIMEOUT", 0.3)
+    with pytest.raises(build.BuildError, match="timed out"):
+        build._steps([[sys.executable, "-c", parent]], tmp_path, {"PATH": "/usr/bin:/bin"}, tmp_path / "log", "x")
+    time.sleep(1.5)
+    assert not marker.exists()  # the child was stopped with its parent

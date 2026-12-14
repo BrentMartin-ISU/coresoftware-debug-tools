@@ -68,8 +68,10 @@ bool DoClustering = false;
 bool DoSeeding = false;
 bool DoFitting = false;
 
-void CheckDstType(const std::string inputDST)
+void CheckDstType(const std::string inputPath)
 {
+    // csdebug: the file name only, so a folder name such as .../DST_TRKR_SEED_test/ cannot pick the type
+    const std::string inputDST = inputPath.substr(inputPath.find_last_of('/') + 1);
     if (inputDST.find("DST_STREAMING_EVENT") != std::string::npos
      || inputDST.find("DST_COMBINED") != std::string::npos)
     {
@@ -95,6 +97,12 @@ void CheckDstType(const std::string inputDST)
     return;
 }
 
+// csdebug: true when name ends with suffix (".root" inside a folder name must not count)
+bool csdebugEndsWith(const std::string &name, const std::string &suffix)
+{
+    return name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
 std::string GetRunInfo(const std::string &filename)
 {
     const std::vector<std::string> runspecies_patterns = {"run2pp", "run3pp", "run3auau", "run3oo"};
@@ -118,6 +126,7 @@ std::string GetRunInfo(const std::string &filename)
 }
 
 // ---- values: edit here (csdebug runtime analyzer) ----
+// Absolute paths: the macro runs in its own run folder, so a relative path would not be found.
 // The input when none is passed to the macro: a .list of streaming DSTs (DST_STREAMING_EVENT, one detector stream
 // per line), so the whole chain runs (unpacking, clustering, seeding, fitting, vertexing, KFParticle).
 const std::string csdebugInputList = "";
@@ -144,20 +153,21 @@ void Fun4All_HF(const int nEvents = 500,
     // se->VerbosityDownscale(500);
     auto rc = recoConsts::instance();
 
-    if (inputDST.find(".list") != std::string::npos)
+    if (csdebugEndsWith(inputDST, ".list"))
     {
         IsListFile = true;
         std::cout << "Input is list file" << std::endl;
     }
-    if (inputDST.find(".root") != std::string::npos)
+    else if (csdebugEndsWith(inputDST, ".root"))
     {
         IsDstFile = true;
         std::cout << "Input is dst file" << std::endl;
     }
-    if (!IsListFile && !IsDstFile)
+    else
     {
-        std::cout << "Check your input! Exit" << std::endl;
-        gSystem->Exit(0);
+        // csdebug: a failure, not exit 0, so the runtime analyzer does not report an empty run as clean
+        std::cout << "CSDEBUG_ERROR input \"" << inputDST << "\" is not a .list or .root file: pass an input or set csdebugInputList" << std::endl;
+        gSystem->Exit(1);
     }
 
     int runnumber = std::numeric_limits<int>::quiet_NaN();
@@ -378,6 +388,12 @@ void Fun4All_HF(const int nEvents = 500,
                 Tpc_HitUnpacking(ebdcname.str());
             }
         }
+        if (runspecies != "run2pp" && runspecies != "run3pp" && runspecies != "run3auau" && runspecies != "run3oo")
+        {
+            // csdebug: without a known species no TPC unpacker is registered and the run would look clean
+            std::cout << "CSDEBUG_ERROR unknown run species \"" << runspecies << "\" in " << inputDST << ": no TPC unpacking" << std::endl;
+            gSystem->Exit(1);
+        }
 
         Micromegas_HitUnpacking();
     }
@@ -533,18 +549,8 @@ void Fun4All_HF(const int nEvents = 500,
       se->registerSubsystem(momScale);
     }
 
-    output_dir = outDir;
-
-    // kfp_check: a failure scenario may change the selections and register its own modules
-    if (const char *scenario = gSystem->Getenv("KFPCHECK_SCENARIO"))
-    {
-      // the load line is printed only when both steps worked: a scenario that failed to load must not "hold"
-      int err = 0;
-      gROOT->ProcessLine(Form(".L %s", scenario), &err);
-      if (err == 0) gROOT->ProcessLine("kfpcheck_scenario();", &err);
-      if (err == 0) std::cout << "KFPCHECK_SCENARIO loaded " << scenario << std::endl;
-      else std::cout << "KFPCHECK_ERROR scenario " << scenario << " failed (interpreter error " << err << ")" << std::endl;
-    }
+    // csdebug: a folder, so "out" works as well as "out/" (HF_selections.C appends names to it)
+    output_dir = outDir.empty() || outDir.back() == '/' ? outDir : outDir + "/";
 
     if (run_pipi_reco) create_hf_directories(pipi_reconstruction_name, pipi_output_dir, pipi_output_reco_file);
     if (run_KK_reco) create_hf_directories(KK_reconstruction_name, KK_output_dir, KK_output_reco_file);

@@ -11,7 +11,8 @@ One folder per chain the runtime analyzer runs (`csdebug runtime --chain <name>`
 `Fun4All_HF.C` and `HF_selections.C`: the KFParticle production chain, from kfpcheck (see `source`).
 
 - **Values:** edit the block at the top of `Fun4All_HF.C` marked `values: edit here`: the streaming-DST list (used
-  when no input is passed) and the kappa lookup CSV. Conditions come from the live CDB.
+  when no input is passed) and the kappa lookup CSV, both as absolute paths (the macro runs in its own run folder).
+  Conditions come from the live CDB.
 - **Swapping the macro:** replace the file, and keep its two `csdebug` blocks (the canary at the start, the
   `CSDEBUG_RAN` and `CSDEBUG_LIB` lines before the end). Without them a run can't prove its checks were active, and
   every package reads "unknown".
@@ -26,15 +27,16 @@ On an sPHENIX node (EL9, CVMFS):
 
 ```bash
 source /cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/opt/sphenix/core/bin/sphenix_setup.sh -n ana.590
+# clone where there is space (not your home folder: builds and runs go into the clone's out/)
 git clone <this repository> coresoftware-debug-tools && python3 coresoftware-debug-tools/install.py
 source coresoftware-debug-tools/.venv/bin/activate
-# edit the values block at the top of coresoftware-debug-tools/chains/kfp/Fun4All_HF.C (input list, kappa CSV)
+# edit the values block at the top of coresoftware-debug-tools/chains/kfp/Fun4All_HF.C (absolute paths)
 cd <your coresoftware checkout>
 csdebug runtime --chain kfp -- 10      # Fun4All_HF.C(10): 10 events of the list in the values block
 ```
 
-It builds the canary and the chain's packages into `~/.cache/csdebug/<checkout>-<hash>/runtime/ubsan/` (logs in
-`logs/`), runs the macro in `runtime/runs/<time>/` (its output in `root.log`, UBSan's in `ubsan.*`) and prints:
+It builds the canary and the chain's packages into `out/<checkout>-<hash>/runtime/ubsan/` in this clone (logs in
+`logs/`; `out/` is gitignored), runs the macro in `runtime/runs/<time>/` (its output in `root.log`, UBSan's in `ubsan.*`) and prints:
 - the runtime-error count, and whether the canary reported (it must: otherwise the checks were not active);
 - for each package, where each of its libraries was loaded from: `ours` is the checked build; `release (...)` means
   the release's copy ran instead, so that package was not checked.

@@ -3,7 +3,10 @@
 #include <calotrigger/TriggerRunInfoReco.h>
 #include <globalvertex/GlobalVertexReco.h>
 
+#include <TSystem.h>
+
 #include <cfloat>
+#include <iostream>
 
 #pragma GCC diagnostic push
 
@@ -224,8 +227,12 @@ void create_hf_directories(std::string reconstruction_name, std::string &final_o
   std::string output_reco_dir = final_output_dir + processing_folder;
   output_reco_file = output_reco_dir + output_file_name;
 
-  std::string makeDirectory = "mkdir -p " + output_reco_dir;
-  system(makeDirectory.c_str());
+  // csdebug: no shell (a path with a space or ; stays one path), and a failure stops the run
+  if (gSystem->mkdir(output_reco_dir.c_str(), kTRUE) != 0)
+  {
+    std::cout << "CSDEBUG_ERROR cannot make the output folder " << output_reco_dir << std::endl;
+    gSystem->Exit(1);
+  }
 }
 
 // K_S0 -> pi+ pi-
@@ -966,7 +973,13 @@ void end_kfparticle(std::string full_file_name, std::string final_path)
   ifstream file(full_file_name.c_str());
   if (file.good())
   {
-    string moveOutput = "mv " + full_file_name + " " + final_path;
-    system(moveOutput.c_str());
+    file.close();
+    // csdebug: no shell, and a failed move is reported instead of leaving the output behind unnoticed
+    std::string destination = final_path + full_file_name.substr(full_file_name.find_last_of('/') + 1);
+    if (gSystem->Rename(full_file_name.c_str(), destination.c_str()) != 0)
+    {
+      std::cout << "CSDEBUG_ERROR cannot move " << full_file_name << " to " << destination << std::endl;
+      gSystem->Exit(1);
+    }
   }
 }

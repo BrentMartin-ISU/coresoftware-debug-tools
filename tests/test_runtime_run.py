@@ -78,3 +78,13 @@ def test_off_cluster_exit_2(monkeypatch, capsys):
 def test_chain_required(capsys):
     assert run.main([]) == 2
     assert "--chain" in capsys.readouterr().err
+
+
+def test_bad_config_one_line(monkeypatch, capsys):
+    def bad():
+        raise ValueError("unknown key in config.local.toml: STAK")
+
+    monkeypatch.setattr(run.settings, "load_config", bad)
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "STAK" in err and "Traceback" not in err

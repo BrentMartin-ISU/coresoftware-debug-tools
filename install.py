@@ -13,6 +13,7 @@ To add a step: write step_<name>(root, system) -> str (the status line it prints
 
 from __future__ import annotations  # so an old Python still parses this file and check_python can say what is wrong
 
+import importlib.util
 import os
 import platform
 import shlex
@@ -27,6 +28,10 @@ MIN_PYTHON = (3, 12)
 # The example's STACK line; macOS gets STACK = "none" in its place (no CVMFS there: the tools come from PATH).
 EXAMPLE_STACK_LINE = '# STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"'
 MAC_TOOLS = ("clang-tidy", "run-clang-tidy")
+
+
+class SetupError(Exception):
+    """A problem the user fixes: the message says how. main prints it as one line."""
 
 
 def check_python(version: tuple[int, int], system: str) -> str | None:
@@ -81,15 +86,35 @@ def venv_python(root: Path) -> Path:
     return root / ".venv" / "bin" / "python"
 
 
+def venv_problem(has_ensurepip: bool, version: tuple[int, int], system: str) -> str | None:
+    """Why this Python can't make a venv, with the line to run, or None when it can."""
+    if has_ensurepip:
+        return None
+    if system == "Linux":
+        return f"this Python can't make a venv: sudo apt install python{version[0]}.{version[1]}-venv, then rerun"
+    return "this Python can't make a venv (no ensurepip): install a full Python 3.12+, then rerun"
+
+
+def venv_healthy(root: Path) -> bool:
+    """A .venv whose python runs and has pip; anything else is made again."""
+    try:
+        return subprocess.run([str(venv_python(root)), "-m", "pip", "--version"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
 def run(root: Path, *args) -> None:
     """Run a command from the clone (never a shell, so paths with spaces are safe); a failure stops the install."""
     subprocess.run([str(arg) for arg in args], cwd=root, check=True)
 
 
 def step_venv(root: Path, system: str) -> str:
-    if venv_python(root).exists():
+    if venv_healthy(root):
         return "kept .venv"
-    venv.EnvBuilder(with_pip=True).create(root / ".venv")  # also repairs a half-made .venv
+    problem = venv_problem(importlib.util.find_spec("ensurepip") is not None, sys.version_info[:2], system)
+    if problem:
+        raise SetupError(problem)
+    venv.EnvBuilder(with_pip=True, clear=True).create(root / ".venv")  # clear: a broken .venv is made again
     return "made .venv"
 
 
@@ -146,6 +171,9 @@ def main() -> int:
         except subprocess.CalledProcessError as error:
             print(f"{name}: failed (exit {error.returncode})", file=sys.stderr, flush=True)
             return error.returncode
+        except SetupError as error:
+            print(f"{name}: {error}", file=sys.stderr, flush=True)
+            return 1
         print(f"{name}: {status}", flush=True)  # before the next step's own output
     print("\n" + next_line(ROOT))
     return 0

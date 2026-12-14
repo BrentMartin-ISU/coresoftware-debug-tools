@@ -183,7 +183,7 @@ The static sweep's findings already use the same record, which is what makes the
 
    | Bug | Package | Reached by the KFP chain? | Runtime check that can see it |
    |---|---|---|---|
-   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (std::vector read past the row) | jetbackground | no | `_GLIBCXX_ASSERTIONS` or ASan; fires on every event |
+   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (a `std::array` row read one past its end) | jetbackground | no: the `jets` chain | UBSan `bounds` may already see it (unverified: GCC 14's `std::array::operator[]` indexes a C array of known size; check: the `jets` chain on the cluster); `_GLIBCXX_ASSERTIONS` surely. Only when a phi-bin-0 tower passes the streak cut (beam-background events). ASan misses it except in the last eta row (the read lands in the next row) |
    | `EventEvaluator.cc:539`: `>` for `>=`, writes one past a `new float[_maxNHits]` array | g4eval (simulation) | no | ASan only (a heap array: UBSan can't see its size); needs an event with 10000 hits |
    | `GlobalVertexMapv1::CopyTo`: clone leaked for a vertex with no sub-vertices | globalvertex (called from CaloEmbedding) | library loaded, function not called | ASan's leak check; needs the embedding chain |
    | PID on intermediates (KFParticle `usePID`) | KFParticle_sPHENIX | yes | none: a logic bug |
@@ -222,9 +222,13 @@ The static sweep's findings already use the same record, which is what makes the
 ## Next (proposed 2026-12-14, not yet decided)
 
 To reach the bugs in success item 3, in order of cost:
-1. **An assertions pass** (`-D_GLIBCXX_ASSERTIONS`, a "stop" pass: the first failure aborts) plus a **jets chain**
-   (`chains/jets/`, calo DSTs through `StreakSidebandFilter`). Expected: an abort at `StreakSidebandFilter.cc:83` on
-   the first event. This is the first proof the tool finds a real bug.
+1. **The `jets` chain** (built 2026-12-14: `chains/jets/`, the macros repository's calo jet production macro, which
+   runs `StreakSidebandFilter`; only `jetbackground` rebuilt). Run it under the existing UBSan pass first: if UBSan
+   reports `StreakSidebandFilter.cc:83`, no new pass is needed. If it stays clean on beam-background events, add the
+   assertions pass (`-D_GLIBCXX_ASSERTIONS`, a "stop" pass: the first failure aborts). Either result is the first proof
+   of whether the tool finds a real bug. Note: `csdebug/cases/streak_neighbor_wrap.cc` rebuilds the bug with
+   `std::vector`, but the real code uses `std::array`; the case should follow the real type (its static-sweep
+   expectation must then be rechecked).
 2. **An ASan pass** (heap bounds, use-after-free, leaks): sees `EventEvaluator.cc:539` and `CopyTo`, but needs ASan
    preloaded into `root.exe`, ROOT's own leak reports filtered, and the simulation and embedding chains.
 3. **The logic bugs** are out of reach of any sanitizer; they need checks that know the intent (physics invariants

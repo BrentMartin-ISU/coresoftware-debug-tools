@@ -17,6 +17,20 @@ One folder per chain the runtime analyzer runs (`csdebug runtime --chain <name>`
   `CSDEBUG_RAN` and `CSDEBUG_LIB` lines before the end). Without them a run can't prove its checks were active, and
   every package reads "unknown".
 
+## jets
+
+`Fun4All_CaloJetProductionYear3.C`: calorimeter jets from DST_CALO, copied from the sPHENIX macros repository (see
+`source`). It runs `BeamBackgroundFilterAndQA` with the StreakSidebandFilter, the target of this chain: the
+presentation's `StreakSidebandFilter.cc:83` bug, an out-of-range read of the tower row below phi bin 0. Only
+`jetbackground` is rebuilt.
+
+- **Values:** the block at the top holds the DST_CALO list (absolute path).
+- **Run:** `csdebug runtime --chain jets -- 1000` (the first argument is the event count; 0 means all).
+- **When the bug fires:** only when a tower at phi bin 0 passes the streak cut, so beam-background events. A short or
+  quiet input can pass clean; use many events, or runs known to have beam background.
+- The macro is set up for Au+Au (`HIJETS::is_pp = false`); for p+p input change that line as the macros repository's
+  p+p macros do.
+
 ## Adding a chain
 
 Make `chains/<name>/` with a `chain.toml` and the macro, and copy both `csdebug` blocks into the macro.

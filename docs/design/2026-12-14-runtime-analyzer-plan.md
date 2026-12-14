@@ -24,12 +24,28 @@ macros.
 ## Status and rules for the implementer (read first; updated 2026-12-14)
 
 **Done:** Tasks 2, 3, 4a and F (F1–F15). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
-`run.py`, `canary.cc`) and `chains/kfp/`. **Where this plan's text for a done task differs from the code, the code
-wins**: it was changed on purpose (F1–F15, and Task 2 was built without a `[modules]` table). Read those files before
-starting; do not rebuild them.
+`run.py`, `canary.cc`, `csdebug_assert.h`, `assert_handler.cc`), `chains/kfp/` and `chains/jets/`. **Where this
+plan's text for a done task differs from the code, the code wins**: it was changed on purpose (F1–F15, Task 2 built
+without a `[modules]` table, and Brent's additions below). Read those files and `audit/known-issues.md` (its runtime
+sections) before starting; do not rebuild them.
 
-**Left, in this order:** Task 1 → Task 4 → Task 5 → Task 6. Task 1 waits for the first cluster run's output (see its
-Step 0).
+**Added by Brent after the first cluster runs (2026-12-14), not in any task below:**
+- **`config.site`:** the stack's site file set `CXXFLAGS`/`LDFLAGS` outright, so packages were built without the
+  checks. The pass now writes its own `config.site` (`build.site_text`, `build.write_site`: the stack's, then the
+  pass's flags) and `build_env` points `CONFIG_SITE` at it. `build.check_instrumented` stops the build when an
+  installed library has no `__ubsan_handle_*` symbol. **Every cluster run before this fix checked nothing; redo them.**
+- **Recoverable libstdc++ assertions in the ubsan pass:** UBSan can't see a `std::array`/`std::vector` read one past
+  the end through `operator[]` (tested with the stack's GCC 14.2). `-D_GLIBCXX_ASSERTIONS -include csdebug_assert.h`
+  (`build.assert_flags`) turns each failed check into a call to `csdebug_assert_fail` (`assert_handler.cc`, built by
+  `build.build_assert_handler` into `libcsdebug_assert.so` before the packages; every package links it through `LIBS`).
+  It writes one UBSan-format report per call site to `$CSDEBUG_ASSERT_LOG` (`<run>/ubsan.assert`) and returns. The
+  run summary counts them (`libstdc++ assertion` in the message).
+- **The `jets` chain** (`chains/jets/`): the macros repository's calo jet production macro, rebuilding only
+  `jetbackground`. It is the target for the first real bug: `StreakSidebandFilter.cc:83`, which the assertions
+  should report on beam-background events.
+
+**Left, in this order:** Task 1 → Task 4 → Task 5 → Task 6. Task 1's sample text follows the real report shapes
+(its Step 0), including the assertion reports.
 
 **Rules:**
 - Never commit. End each task with its files staged by path (`git add -- <paths>`); Brent reviews the staged diff in
@@ -44,6 +60,10 @@ Step 0).
 - Tests marked `stack` run only on an sPHENIX EL9 node; off it they skip. Nothing here can check a build or a run:
   say so rather than claim it works.
 - Python 3.12 standard library only; no new dependencies.
+- Tests on the cluster: source the stack's `sphenix_setup.sh -n <release>`, then `unset PYTHONPATH` (the stack's
+  breaks pytest's start), then activate `.venv`. `test_timeout_stops_the_whole_step` fails there until its child env
+  passes `LD_LIBRARY_PATH` (see `audit/known-issues.md`).
+- Type check before staging too: `.venv/bin/basedpyright` (settings in `pyrightconfig.json`); 0 errors.
 
 **Later, not in this plan:** building in RAM to cut disk writes (see the design's Non-goals). Keep every build
 path going through `build.pass_dir` so that move stays a one-place change.
@@ -51,8 +71,10 @@ path going through `build.pass_dir` so that move stays a one-place change.
 ## Global Constraints
 
 - Cluster only. Off the cluster, exit 2 with one line per missing piece.
-- One pass for now, `ubsan`: `-fsanitize=undefined -fno-omit-frame-pointer -g -O1`. Recoverable.
-  `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0:log_path=<run>/ubsan`.
+- One pass for now, `ubsan`: `-fsanitize=undefined -fno-omit-frame-pointer -g -O1`, plus for C++
+  `-D_GLIBCXX_ASSERTIONS -include csdebug_assert.h` (recoverable assertions), through the pass's `config.site`.
+  Recoverable. `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0:log_path=<run>/ubsan`;
+  `CSDEBUG_ASSERT_LOG=<run>/ubsan.assert`.
 - Results in the clone's gitignored `out/<checkout>-<hash>/runtime/` (`build.pass_dir(checkout).parent`), never
   committed (F15: the cluster's home quota is too small for `~/.cache`).
 - Findings are `csdebug.finding.Finding` with `source = "runtime"`, `check = "ubsan"` and the stack frames as evidence
@@ -81,6 +103,9 @@ path going through `build.pass_dir` so that move stays a one-place change.
    (Task 2).
 5. **A crash** (the run killed by a signal): the summary says so, plus "possibly a header mismatch" when MIXED, and
    the findings so far are still written (Task 5).
+6. **An assertion report's own location is a libstdc++ header** (`.../c++/14.2.0/array:208:1`), and its frames in
+   package libraries read `<null>` with `(module+offset)`. It must still land in the package whose code made the
+   call (the first frame in a checked package), not in "outside" (Task 1).
 
 ## Execution order (Brent, 2026-12-14: results sooner)
 
@@ -208,8 +233,14 @@ reading, and by the first cluster run.
   Include, with made-up paths under `/x/co` (checkout), `/x/install` and `/x/offline_main`: the report above; a
   report in an installed header (`/x/install/include/trackbase/TrkrDefs.h`); one in Eigen under `/cvmfs/...`; one
   whose message has a `0x...` address; the canary's report from `canary.cc`; and a frame inside the canary's
-  `(anonymous namespace)`. If the real output differs from this shape (frame layout, `SUMMARY:` lines), follow the
-  real shape and note the difference in the ledger.
+  `(anonymous namespace)`; and an **assertion report** in `assert_handler.cc`'s format, for example
+  ```
+  /x/gcc/include/c++/14.2.0/array:208:1: runtime error: libstdc++ assertion '__n < this->size()' failed in constexpr std::array<_Tp, _Nm>::reference std::array<_Tp, _Nm>::operator[](size_type) [...]
+      #0 0x7f01 in <null> (/x/install/lib/libjetbackground.so+0x1a2b3)
+      #1 0x7f02 in StreakSidebandFilter::ApplyFilter(...) /x/co/offline/packages/jetbackground/StreakSidebandFilter.cc:102
+  ```
+  (read `assert_handler.cc` for the exact frame format). If the real output differs from this shape (frame layout,
+  `SUMMARY:` lines), follow the real shape and note the difference in the ledger.
 - [ ] **Step 1: Write the failing tests.**
   - `test_parse_line_and_frames`: a report line `/x/co/offline/packages/trackreco/A.cc:12:5: runtime error: load of null pointer of type 'int'`,
     then frames `#0 0x4f1 in PHSimpleVertexFinder::process_event(PHCompositeNode*) /x/co/offline/packages/trackreco/A.cc:12:5`
@@ -231,6 +262,11 @@ reading, and by the first cluster run.
     `source == "runtime"` and `check == "ubsan"`, and its file is checkout-relative.
   - `test_outside_row`: an Eigen report gives `package is None`.
   - `test_suspect_marked`: a report whose package is in `suspect_packages` gives `suspect is True`.
+  - `test_assertion_placed_at_package_frame`: the assertion report above gives a row with package
+    `offline/packages/jetbackground`, file `offline/packages/jetbackground/StreakSidebandFilter.cc`, line 102,
+    `check == "assert"`, and the message keeps `libstdc++ assertion '__n < this->size()'`.
+  - `test_unnamed_frame_kept`: a `<null> (/x/install/lib/libjetbackground.so+0x1a2b3)` frame parses with
+    `path == ""` and the module and offset kept in its `message`, so it can be named later with `addr2line`.
 - [ ] **Step 2: Run them and watch them fail.** Run `.venv/bin/python -m pytest -q tests/test_runtime_report.py`.
   Expected: FAIL, because the module doesn't exist yet.
 - [ ] **Step 3: Implement `report.py`.**
@@ -238,6 +274,10 @@ reading, and by the first cluster run.
   - Frame pattern: `^\s*#\d+ 0x[0-9a-f]+ in (?P<func>.+?) (?:(?P<path>/\S+?):(?P<line>\d+)(?::(?P<col>\d+))?|\(.*\))$`.
   - Normalise `0x[0-9a-fA-F]+` to `0xADDR` in the message.
   - The module pattern: `(\w+)::(process_event|InitRun|End)\(`.
+  - **Assertion reports** (message starts `libstdc++ assertion`): `check = "assert"`, and the finding's place is
+    the first frame whose path is in a checked package (else the first frame with a path in the checkout, else the
+    header line, which then reads as "outside"). Naming `<null>` frames with `addr2line -f -C -i -e <module>
+    <offset - 1>` is optional here; if left out, say so in the ledger.
   - Key the grouping on `Finding.key`.
   - Each row keeps the first report's frames as its evidence and collects the distinct modules, sorted.
 - [ ] **Step 4: Run them and see them pass.** Run the same command, then `ruff check . && ruff format --check .`.
@@ -328,7 +368,8 @@ reading, and by the first cluster run.
 ### Task 3: Build (packages and canary)
 
 **Done.** Since built: `pass_dir` is under the clone's `out/` (F15); `reset_install(folder)` empties `install/` each
-run (F2); a step timeout kills the whole process group (F6); `CANARY_FRAME` matches the canary's stack frame (F1).
+run (F2); a step timeout kills the whole process group (F6); `CANARY_FRAME` matches the canary's stack frame (F1);
+and Brent's `config.site`, `check_instrumented` and recoverable assertions (see the Status section).
 
 **Files:**
 - Create: `csdebug/runtime/build.py`, `csdebug/runtime/canary.cc`
@@ -397,7 +438,8 @@ run (F2); a step timeout kills the whole process group (F6); `CANARY_FRAME` matc
     is not `None` and not in `checked`, the first frame whose `path` belongs (`report.package_of`) to a checked
     package gives `{row.package: that package}`;
   - `summary(rows: list[Row], statuses: dict[str, str], mixed: list[str], canary_ok: bool, crashed: int | None) -> list[str]`
-    (replaces `first_summary`; keep its MIXED line, error count, canary line and exit-code line wording);
+    (replaces `first_summary`; keep its MIXED line, error count, assertion count, canary line and exit-code line
+    wording);
   - `main(argv: list[str]) -> int`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -436,7 +478,7 @@ run (F2); a step timeout kills the whole process group (F6); `CANARY_FRAME` matc
     5. `differing_headers` (packages that include a MIXED header are suspect);
     6. `build_canary`, then `build_package` for each package in order (a `BuildError` exits 2);
     7. `root.exe -b -q '<macro>(<args>)'` in `out/<checkout>-<hash>/runtime/runs/<UTC time>/`, with `run_env` and the timeout;
-    8. parse every `ubsan.*` file there;
+    8. parse every `ubsan.*` file there (`ubsan.assert` included);
     9. `group`, then `statuses`;
     10. write `<run_dir>/findings.json`: `finding.to_json([row.finding for row in rows])`, plus a top-level `"run"`
         object `{"statuses": {...}, "mixed": [...], "canary": bool, "returncode": int, "seconds": float,
@@ -474,13 +516,20 @@ run (F2); a step timeout kills the whole process group (F6); `CANARY_FRAME` matc
 - [ ] **Step 3: Implement.**
   - **`expected.toml`:**
     - `null_after_check_logged`, `null_after_check_cout` and `null_return_unchecked`: `flagged = "null"`;
-    - `overflow_after_guard`: `flagged = "bounds"`;
-    - every other case: `flagged = false` with the reason from the design (ASan later, assertions pass later,
-      logic bug, uninitialised read).
+    - `overflow_after_guard`: `flagged = "bounds"` as the case stands (a fixed member array). **But** the real
+      `EventEvaluator.cc` writes into `new float[_maxNHits]`, which UBSan can't size; ask Brent whether to change the
+      case to a heap array (then `flagged = false`, "ASan later") so it matches the real bug;
+    - `streak_neighbor_wrap`: `flagged = "assert"` (the recoverable assertions). First change the case to
+      `std::array`, as in the real `StreakSidebandFilter`, and recheck the static sweep's expectation for it in
+      `csdebug/cases/expected.toml` (run `csdebug cases`);
+    - every other case: `flagged = false` with the reason from the design (ASan later, logic bug, uninitialised
+      read).
   - **Drivers:** only for the flagged cases. Each `#include "../<case>.cc"` and calls its function with the input
     that hits the bug.
   - **The run:** each driver is built with the stack's g++ and the pass flags, then run with `UBSAN_OPTIONS`.
-  - **Matching:** a message substring per kind (`null` → `null pointer`, `bounds` → `out of bounds`).
+  - **Matching:** a message substring per kind (`null` → `null pointer`, `bounds` → `out of bounds`, `assert` →
+    `libstdc++ assertion`). The drivers are built with `build.CXXFLAGS`, `build.assert_flags()` and linked with the
+    assertion handler, and run with `CSDEBUG_ASSERT_LOG` as well as `UBSAN_OPTIONS`.
   - **Output:** `ok`/`FAIL` lines and `runtime cases: N ok, M failed`, like `csdebug cases`.
 - [ ] **Step 4: Run them and see them pass.** Run the fast tests and ruff. Expected: PASS, clean.
 - [ ] **Step 5: Write the `stack` test** `test_runtime_cases_as_expected`. It runs `csdebug runtime --cases` and

@@ -234,7 +234,11 @@ To reach the bugs in success item 3, in order of cost:
    (`assert_handler.cc`, `libcsdebug_assert.so`, linked into every checked package through `LIBS`). It writes one
    report per call site, in UBSan's format, to the run's `ubsan.assert`, and returns, so the run goes on. Proven on the
    stack (plain UBSan silent; plain assertions abort; this reports once and runs to the end); the stack test
-   `test_assertions_report_and_go_on` keeps it. Next: rerun the `jets` chain to see `StreakSidebandFilter.cc:83`.
+   `test_assertions_report_and_go_on` keeps it. **Rerun with the checks really in the package (2026-12-14): found.**
+   The assertion reports the `std::array<Tower, 64>::operator[]` read past the row from `StreakSidebandFilter::ApplyFilter`
+   (through `BeamBackgroundFilterAndQA::ApplyFilters`), and UBSan reports its effect in the last eta row, where the read
+   lands past the whole map: `StreakSidebandFilter.cc:212`, a `bool` (`tower.isGood`) holding a value that is not
+   0 or 1, reached from the neighbour reads in `ApplyFilter`. The first real bug the tool finds.
    Note: `csdebug/cases/streak_neighbor_wrap.cc` rebuilds the bug with
    `std::vector`, but the real code uses `std::array`; the case should follow the real type (its static-sweep
    expectation must then be rechecked).

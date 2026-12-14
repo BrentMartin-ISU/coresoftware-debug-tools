@@ -105,5 +105,11 @@ on (see the design, "Next" item 1). Open:
   kept. Add a counter per site, written at exit, if the counts matter.
 - **Only code compiled in the checked packages is checked.** A container read inside a release library (an unchecked
   package) is not seen, as with UBSan.
-- **Not yet run on a chain:** the next `jets` run is its first real use (the stack test `test_assertions_report_and_go_on`
-  covers a small program).
+- **The call site's outer inlined frames are lost.** `__sanitizer_symbolize_pc` names only the innermost inlined
+  function: the `jets` report's frame #0 is `std::array::operator[]` (array:208) and #1 jumps to
+  `BeamBackgroundFilterAndQA::ApplyFilters`, without `StreakSidebandFilter::ApplyFilter` (inlined there) or its line.
+  Fix: write module+offset for each frame and expand them with `addr2line -i` when the logs are read.
+- **UBSan's vptr check reports `findNode::getClass` in every package** (`phool/getClass.h:41` downcast and `:44`
+  member call: the node is a `PHIODataNode<PHObject>` cast to `PHIODataNode<T>`). The framework's own pattern, from a
+  release header, so it repeats in each checked package and buries the rest. Decide: a UBSan suppression for
+  `getClass.h` (`suppressions=` in `UBSAN_OPTIONS`) or `-fno-sanitize=vptr`, or report it once as a framework finding.

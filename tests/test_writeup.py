@@ -1,8 +1,7 @@
-"""tidy/writeup.py: the sweep write-up rendered from last runs, the cases result and the audits."""
+"""csdebug/writeup.py: the sweep write-up rendered from last runs, the cases result and the audits."""
 
-from writeup import render
-
-from audit import DRAFT, Entry
+from csdebug.audit import DRAFT, Entry
+from csdebug.writeup import render
 
 NULL = "clang-analyzer-core.NullDereference"
 LEAK = "clang-analyzer-cplusplus.NewDeleteLeaks"

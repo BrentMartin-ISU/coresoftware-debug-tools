@@ -1,4 +1,4 @@
-"""tidy/tidy.py for real: the sPHENIX stack from CVMFS, a shared clone of ../coresoftware. Slow (minutes)."""
+"""csdebug/clang_tidy.py for real: the sPHENIX stack from CVMFS, a shared clone of ../coresoftware. Slow (minutes)."""
 
 import json
 import re
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import settings
+from csdebug import settings
 
 pytestmark = [
     pytest.mark.stack,
@@ -33,7 +33,7 @@ def clone(tmp_path_factory) -> Path:
 
 def tidy_json(repo: Path, *files: str) -> dict:
     p = subprocess.run(
-        [sys.executable, str(ROOT / "tidy" / "tidy.py"), "--json", *files],
+        [sys.executable, "-m", "csdebug.clang_tidy", "--json", *files],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -56,7 +56,7 @@ def test_deletion_breaks_compile(clone):
 
 
 def sweep(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, str(ROOT / "tidy" / "sweep.py"), *args]
+    cmd = [sys.executable, "-m", "csdebug", "sweep", *args]
     return subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=1200)
 
 

@@ -7,7 +7,7 @@ Everything that needs the stack (g++, clang-tidy, run-clang-tidy, the include fo
 import subprocess
 from pathlib import Path
 
-import settings
+from csdebug import settings
 
 SETUP = settings.SETUP
 

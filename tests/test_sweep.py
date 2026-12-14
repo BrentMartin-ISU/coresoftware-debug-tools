@@ -1,15 +1,13 @@
-"""tidy/sweep.py: the clang-analyzer sweep's baseline (keys, counts, diff, accept, file format)."""
+"""csdebug/sweep.py: the clang-analyzer sweep's baseline (keys, counts, diff, accept, file format)."""
 
 import json
 from collections import Counter
 
-import cases
 import pytest
-import sweep
-from sweep import Diff, accept, count, diff, key, last_run, load, note_lines, save, summary
 
-import audit
-from tidy import Diagnostic, Note
+from csdebug import audit, cases, sweep
+from csdebug.clang_tidy import Diagnostic, Note
+from csdebug.sweep import Diff, accept, count, diff, key, last_run, load, note_lines, save, summary
 
 NULL = "clang-analyzer-core.NullDereference"
 

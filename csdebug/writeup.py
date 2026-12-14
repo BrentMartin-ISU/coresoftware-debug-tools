@@ -1,6 +1,6 @@
 """The analyzer sweep's write-up: every package's state, the blind spots, and every hit with its path and verdict.
 
-    python3 ../coresoftware-devtools/tidy/writeup.py [--out PATH]    (in the coresoftware checkout, in WSL)
+    csdebug writeup [--out PATH]    (in the coresoftware checkout, in WSL)
 
 Reads the last-run file of every package of the checkout (sweep.py), the cases result (cases.py) and the audit files
 (audit.py), and writes Markdown, by default to docs/sweep/write-up.md in dev-tools. Per package: the done-check, the
@@ -16,13 +16,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-import cases
-import sweep
-from sweep import Key
-
-import audit
-from audit import Entry, Match
-from tidy import Note, check_checkout
+from csdebug import audit, cases, sweep
+from csdebug.audit import Entry, Match
+from csdebug.clang_tidy import Note, check_checkout
+from csdebug.sweep import Key
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "sweep" / "write-up.md"
 VERDICT_ORDER = ("real", "unsure", "false-alarm")
@@ -31,7 +28,7 @@ FALSE_ALARM = "false-alarm"
 
 def _cases_line(result: dict | None) -> str:
     if result is None:
-        return "cases: never run (`python3 tidy/cases.py`): what the sweep can see is unchecked"
+        return "cases: never run (`csdebug cases`): what the sweep can see is unchecked"
     if not result["ok"]:
         return f"cases: FAILED on {result['release']} ({', '.join(result['failed'])}), {result.get('finished', '')}"
     return f"cases: ok on {result['release']}, {result.get('finished', '')}"
@@ -129,7 +126,7 @@ def render(
 ) -> str:
     """The write-up. A package's run is None when it never ran, or {"unreadable": why}."""
     rows = ["# clang-analyzer sweep", "", _cases_line(cases_result), "", "## Blind spots", ""]
-    rows += ["What the sweep cannot see (the rebuilt-bug cases it misses, `tidy/cases/expected.toml`):", ""]
+    rows += ["What the sweep cannot see (the rebuilt-bug cases it misses, `csdebug/cases/expected.toml`):", ""]
     rows += ["| case | why the sweep misses it |", "|---|---|", *(f"| {c} | {why} |" for c, why in blind), ""]
     head = "| package | files | built failures | not built | hits | real | unsure | false-alarm | without verdict | |"
     table, sections, outside, false_alarms, never = [head, "|---" * 10 + "|"], [], [], [], 0
@@ -159,7 +156,9 @@ def render(
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="csdebug writeup", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--out", type=Path, default=OUT, help=f"where to write (default {OUT})")
     args = parser.parse_args(argv)
     try:

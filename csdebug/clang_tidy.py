@@ -1,6 +1,6 @@
 """clang-tidy with the repo's .clang-tidy and the CI job's flags, on one coresoftware checkout (runs in WSL).
 
-    python3 ../coresoftware-devtools/tidy/tidy.py [--json] [--checks LIST] [--header-filter RE] [FILE.cc ...]
+    python3 -m csdebug.clang_tidy [--json] [--checks LIST] [--header-filter RE] [FILE.cc ...]
 
 Run from the checkout root. Default files: every .cc of KFParticle_sPHENIX; default header filter: KFParticle_sPHENIX.
 It writes compile_commands.json (compile_commands.py), runs the stack's run-clang-tidy (LLVM 20, as CI) on it, and
@@ -20,8 +20,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-import compile_commands
-import stack
+from csdebug import compile_commands, stack
 
 LINE = re.compile(r"^(?P<path>.+?):(?P<line>\d+):(?P<col>\d+): (?P<level>warning|error): (?P<rest>.*)$")
 NOTE = re.compile(r"^(?P<path>.+?):(?P<line>\d+):(?P<col>\d+): note: (?P<message>.*)$")
@@ -134,7 +133,7 @@ def analyze(
 
 
 def run(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="tidy.py")
+    ap = argparse.ArgumentParser(prog="python3 -m csdebug.clang_tidy")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--checks", default="")
     ap.add_argument("--header-filter", default="KFParticle_sPHENIX")

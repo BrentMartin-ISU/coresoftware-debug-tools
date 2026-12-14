@@ -1,13 +1,13 @@
-"""tidy/compile_commands.py and tidy/stack.py: compile_commands.json with the CI job's flags (the pure parts, run on
-Windows with a fake stack environment; the real stack is exercised by the slow tests of tidy.py)."""
+"""csdebug/compile_commands.py and csdebug/stack.py: compile_commands.json with the CI job's flags (the pure parts, run on
+Windows with a fake stack environment; the real stack is exercised by the slow tests of clang_tidy.py)."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-import compile_commands as cc
-import stack
+from csdebug import compile_commands as cc
+from csdebug import stack
 
 KFP_CC = "offline/packages/KFParticle_sPHENIX/A.cc"
 

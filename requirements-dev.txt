@@ -1,5 +1,7 @@
-# Development tools (pytest, ruff, pre-commit) with every dependency, hash-pinned, Linux.
+# Development tools (pytest, ruff, pre-commit; setuptools to install csdebug itself) with every dependency,
+# hash-pinned, Linux.
 # Install: python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt
+#          .venv/bin/pip install --no-build-isolation --no-deps -e .
 # Generated 2026-12-13: pip download --no-deps --only-binary=:all: of these pins (the versions dev-tools pins), then
 # sha256 of each wheel; pyyaml carries its CPython 3.12 (CI) and 3.14 wheels. Regenerate the same way to upgrade.
 cfgv==3.5.0 --hash=sha256:a8dc6b26ad22ff227d2634a65cb388215ce6cc96bbcc5cfde7641ae87e8dacc0
@@ -17,4 +19,5 @@ pytest==9.2.0 --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31
 python-discovery==1.9.11 --hash=sha256:d6807cc4100f1479bf06e0758bccd07e51781da9562cae90ab24252516f0fc66
 pyyaml==6.0.4 --hash=sha256:c604dc2613c417130479cdd6e55c2faa691b6365aa82b3dafddfcecc2eaf1ac7 --hash=sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0
 ruff==0.17.7 --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
 virtualenv==21.17.3 --hash=sha256:f5b1a2beba2fcb0c0c2a2eed7ba25af330f213d67b31eb6ffca64a3151fe7997

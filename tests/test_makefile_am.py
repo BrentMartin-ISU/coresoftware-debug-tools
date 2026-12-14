@@ -1,9 +1,10 @@
-"""tidy/makefile_am.py: a package's compile flags and built files, read from its Makefile.am."""
+"""csdebug/makefile_am.py: a package's compile flags and built files, read from its Makefile.am."""
 
 from pathlib import Path
 
 import pytest
-from makefile_am import cppflags, is_built
+
+from csdebug.makefile_am import cppflags, is_built
 
 CORESOFTWARE = Path(__file__).resolve().parent.parent.parent / "coresoftware"
 STACK = {v: f"/{v.lower()}" for v in ("OFFLINE_MAIN", "ROOTSYS", "OPT_SPHENIX", "G4_MAIN", "XERCESCROOT", "XERCESROOT")}

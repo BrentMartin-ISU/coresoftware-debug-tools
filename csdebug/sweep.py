@@ -1,8 +1,8 @@
 """clang-analyzer over KFParticle_sPHENIX, reported against an accepted baseline (runs in WSL).
 
-    python3 ../coresoftware-devtools/tidy/sweep.py [--accept] [--baseline PATH] [FILE.cc ...]
+    csdebug sweep [--accept] [--baseline PATH] [FILE.cc ...]
 
-Run from the checkout root, by hand (never from a hook). It runs tidy.py's pipeline with only the clang-analyzer-*
+Run from the checkout root, by hand (never from a hook). It runs clang_tidy.py's pipeline with only the clang-analyzer-*
 checks, which follow paths through the code (null dereferences, use-after-free, leaks, uninitialised reads), and
 compares the hits with the baseline. A hit's key is (file, checks, message) without the line, so a hit whose line
 moved is not new. It prints:
@@ -29,11 +29,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-import makefile_am
-
-import compile_commands
-import stack
-from tidy import Diagnostic, Note, analyze, check_checkout
+from csdebug import compile_commands, makefile_am, stack
+from csdebug.clang_tidy import Diagnostic, Note, analyze, check_checkout
 
 Key = tuple[str, str, str]  # (path, checks joined by ",", message with line numbers normalised)
 LINE_NUMBER = re.compile(r"\bline \d+")
@@ -47,7 +44,7 @@ def key(d: Diagnostic) -> Key:
 
 
 def count(diagnostics: Iterable[Diagnostic]) -> Counter[Key]:
-    """The analyzer warnings only: compile errors are failures, not hits, and other checks belong to tidy.py."""
+    """The analyzer warnings only: compile errors are failures, not hits, and other checks belong to clang_tidy.py."""
     return Counter(
         key(d) for d in diagnostics if d.level == "warning" and any(c.startswith("clang-analyzer-") for c in d.checks)
     )
@@ -269,9 +266,7 @@ def status(repo: Path, package: str) -> str:
         f"{package}  {len(files)} files, {len(failed)} failed, {len(not_built)} not built, "
         f"{sum(hits.values())} hits, {new} new since baseline, run {finished}"
     )
-    import cases
-
-    import audit  # here, not at the top: audit and cases import this module
+    from csdebug import audit, cases  # here, not at the top: audit and cases import this module
 
     try:
         m = audit.match(audit.load(audit.audit_path(package)), hits)
@@ -284,7 +279,7 @@ def status(repo: Path, package: str) -> str:
 
 
 def run(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="sweep.py")
+    ap = argparse.ArgumentParser(prog="csdebug sweep")
     ap.add_argument("--package")
     ap.add_argument("--list-packages", action="store_true")
     ap.add_argument("--accept", action="store_true")

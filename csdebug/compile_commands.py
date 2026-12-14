@@ -3,7 +3,7 @@
 A compile_commands.json lists, for each source file, the exact compiler command that builds it. clang-tidy and
 run-clang-tidy read it (-p <folder>) instead of taking flags after "--". We don't build coresoftware, so we write it.
 
-    python3 tidy/compile_commands.py [FILE.cc ...]   from the checkout root; default: every .cc of KFParticle_sPHENIX
+    python3 -m csdebug.compile_commands [FILE.cc ...]   from the checkout root; default: every .cc of KFParticle_sPHENIX
 
 It goes to ~/kfpcheck/tidy/<checkout folder name>/ (one per worktree), with fwd/: forwarding headers for includes
 whose installed path differs from the repo path, so they resolve to the checkout (the change under test), not to the
@@ -16,7 +16,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import stack
+from csdebug import stack
 
 KFP = "offline/packages/KFParticle_sPHENIX"
 # installed include path -> the file in the checkout

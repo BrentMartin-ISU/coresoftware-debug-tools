@@ -1,6 +1,6 @@
-"""tidy/tidy.py: clang-tidy's output read into diagnostics with repo-relative paths (the pure part)."""
+"""csdebug/clang_tidy.py: clang-tidy's output read into diagnostics with repo-relative paths (the pure part)."""
 
-from tidy import Diagnostic, parse_diagnostics
+from csdebug.clang_tidy import Diagnostic, parse_diagnostics
 
 REPO = "/mnt/c/U/coresoftware"
 
@@ -43,7 +43,7 @@ def test_header_warning_deduplicated():
 
 
 def test_tool_failed_only_when_nonzero_without_an_error():
-    from tidy import tool_failed
+    from csdebug.clang_tidy import tool_failed
 
     warning = Diagnostic("K.cc", 1, 1, "warning", "m", ("c",))
     error = Diagnostic("K.cc", 1, 1, "error", "m", ())
@@ -54,7 +54,7 @@ def test_tool_failed_only_when_nonzero_without_an_error():
 def test_release_without_offline_main_is_named():
     import pytest
 
-    from stack import check_env
+    from csdebug.stack import check_env
 
     with pytest.raises(RuntimeError, match="ana.nosuch"):
         check_env({"PATH": "/usr/bin"}, "ana.nosuch")
@@ -66,7 +66,7 @@ def notes_text(*rows: str) -> str:
 
 
 def test_notes_attach_to_the_warning_before_them():
-    from tidy import Note, parse_paths
+    from csdebug.clang_tidy import Note, parse_paths
 
     text = notes_text("A.cc:1:1: warning: a [c]", "B.cc:2:1: warning: b [c]", "B.cc:1:3: note: n1", "B.h:4:2: note: n2")
     paths = parse_paths(text, REPO)
@@ -75,7 +75,7 @@ def test_notes_attach_to_the_warning_before_them():
 
 
 def test_snippet_lines_do_not_end_a_path():
-    from tidy import parse_paths
+    from csdebug.clang_tidy import parse_paths
 
     text = notes_text(
         "K.cc:9:1: warning: m [c]", "K.cc:3:1: note: n1", "   12 |   x->f();", "      |   ^", "K.cc:5:1: note: n2"
@@ -84,7 +84,7 @@ def test_snippet_lines_do_not_end_a_path():
 
 
 def test_two_paths_one_hit():
-    from tidy import parse_paths
+    from csdebug.clang_tidy import parse_paths
 
     text = notes_text(
         "K.h:7:1: warning: m [c]",
@@ -100,7 +100,7 @@ def test_two_paths_one_hit():
 
 
 def test_notes_after_an_error_are_dropped():
-    from tidy import parse_paths
+    from csdebug.clang_tidy import parse_paths
 
     text = notes_text("K.cc:9:1: warning: m [c]", "K.cc:10:1: error: boom", "K.cc:3:1: note: n1")
     warning = parse_diagnostics(text, REPO)[0]

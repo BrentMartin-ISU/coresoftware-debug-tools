@@ -1,10 +1,10 @@
 """Rebuilt bug cases: what the analyzer sweep can and cannot see (runs in WSL).
 
-    python3 tidy/cases.py      from the dev-tools root
+    csdebug cases      (anywhere, in WSL)
 
-Each tidy/cases/*.cc holds one bug, using the standard library only; tidy/cases/expected.toml says per case whether
+Each csdebug/cases/*.cc holds one bug, using the standard library only; csdebug/cases/expected.toml says per case whether
 the sweep's checks (sweep.CHECKS) flag it, and with which check, or that it is a known blind spot (flagged = false,
-with the reason). It runs the analyzer on the cases through tidy.analyze and prints one line per case:
+with the reason). It runs the analyzer on the cases through clang_tidy.analyze and prints one line per case:
   ok    <case>: flagged by <check>            ok    <case>: blind spot (<reason>)
   FAIL  <case>: expected ..., got ...
 then "cases: N ok, M failed". A case that differs from its expectation fails in either direction, so a blind spot
@@ -12,6 +12,7 @@ that starts being flagged (a new LLVM) shows up. Exit 0 when every case is as ex
 analyzer could not run.
 """
 
+import argparse
 import json
 import sys
 import tomllib
@@ -19,11 +20,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from sweep import CHECKS, _write
-
-import compile_commands
-import stack
-from tidy import Diagnostic, analyze
+from csdebug import compile_commands, stack
+from csdebug.clang_tidy import Diagnostic, analyze
+from csdebug.sweep import CHECKS, _write
 
 CASES = Path(__file__).resolve().parent / "cases"
 
@@ -112,7 +111,10 @@ def run() -> int:
     return 1 if bad else 0
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    argparse.ArgumentParser(
+        prog="csdebug cases", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args(argv)
     try:
         return run()
     except (RuntimeError, ValueError, tomllib.TOMLDecodeError) as e:
@@ -121,4 +123,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

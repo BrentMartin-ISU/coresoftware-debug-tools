@@ -5,7 +5,7 @@ analyzer over every package of a coresoftware checkout, rebuilt bug cases that s
 audit of every hit (a verdict per hit, kept in `audit/`), and a write-up of the lot.
 
 It started in a personal tool branch (dev-tools, commit `40ebee4e9`) and is being reshaped into a tool anyone in the
-collaboration can install and run. Expect the commands below to change as it is packaged.
+collaboration can install and run.
 
 ## What it needs
 
@@ -19,6 +19,7 @@ git clone <this repository> coresoftware-debug-tools     # beside your coresoftw
 cd coresoftware-debug-tools
 cp config.example.toml config.local.toml                  # optional: release, private names
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt   # tests and hooks
+.venv/bin/pip install --no-build-isolation --no-deps -e .   # the csdebug command (in .venv/bin; activate, or add it to PATH)
 .venv/bin/pre-commit install                              # commit hooks: scrub, ruff (see .pre-commit-config.yaml)
 ```
 
@@ -28,11 +29,12 @@ the hooks build their own environments, so the same config works on both sides.
 ## Use (from the coresoftware checkout)
 
 ```bash
-python3 ../coresoftware-debug-tools/tidy/sweep.py --list-packages             # every package and its state
-python3 ../coresoftware-debug-tools/tidy/sweep.py --package offline/packages/trackreco
-python3 ../coresoftware-debug-tools/tidy/cases.py                             # the rebuilt cases (from this folder)
-python3 ../coresoftware-debug-tools/tidy/audit.py --rules                     # rule drafts for every package
-python3 ../coresoftware-debug-tools/tidy/writeup.py                           # docs/sweep/write-up.md (not committed)
+csdebug sweep --list-packages             # every package and its state
+csdebug sweep --package offline/packages/trackreco
+csdebug cases                             # the rebuilt cases (from any folder)
+csdebug audit --rules                     # rule drafts for every package
+csdebug writeup                           # docs/sweep/write-up.md (not committed)
+csdebug <sub> --help                      # each one's options
 ```
 
 ## Tests

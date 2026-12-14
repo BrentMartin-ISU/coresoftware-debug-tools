@@ -1,6 +1,6 @@
 """Nothing private and no run output in what is committed (the repository is public).
 
-    python checks/scrub.py FILE ...      (the pre-commit hook passes the staged files; CI passes `git ls-files`)
+    csdebug scrub FILE ...      (the pre-commit hook passes the staged files; CI passes `git ls-files`)
 
 Blocks: files of a kind that carries run output; generic shapes of access details (a URL with a port, an ssh key file
 name); this machine's user folder, user and computer name; PRIVATE_PATTERNS from config.local.toml (never written in
@@ -13,8 +13,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tidy"))
-import settings  # noqa: E402
+from csdebug import settings
 
 OUTPUT_KINDS = (
     (re.compile(r"\.root$"), "a ROOT file"),

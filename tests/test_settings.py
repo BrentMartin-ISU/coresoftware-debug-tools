@@ -2,8 +2,8 @@
 
 import pytest
 
-import settings
-from settings import load_config
+from csdebug import settings
+from csdebug.settings import load_config
 
 
 def test_missing_file_gives_empty_values(tmp_path):

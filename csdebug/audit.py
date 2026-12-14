@@ -1,7 +1,7 @@
 """Verdicts on the analyzer sweep's hits: one audit file per package, matched against its last run.
 
-    python3 ../coresoftware-devtools/tidy/audit.py --stub offline/packages/trackreco    (in the checkout, in WSL)
-    python3 ../coresoftware-devtools/tidy/audit.py --rules [PACKAGE ...]               (every package by default)
+    csdebug audit --stub offline/packages/trackreco    (in the checkout, in WSL)
+    csdebug audit --rules [PACKAGE ...]               (every package by default)
 
 An audit file, audit/<package>.toml in dev-tools, holds one [[hit]] per hit key (format: audit/README.md). Brent writes
 the verdicts by hand, or Claude drafts them with who = "Claude (draft)" for his review. --stub appends an empty entry
@@ -25,10 +25,9 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-import sweep
-from sweep import LINE_NUMBER, Key
-
-from tidy import check_checkout
+from csdebug import sweep
+from csdebug.clang_tidy import check_checkout
+from csdebug.sweep import LINE_NUMBER, Key
 
 VERDICTS = ("real", "false-alarm", "unsure")
 DRAFT = "Claude (draft)"
@@ -317,7 +316,9 @@ def stub(repo: Path, package: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="csdebug audit", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", metavar="PACKAGE", help="add empty entries for unjudged hits")
     mode.add_argument("--rules", metavar="PACKAGE", nargs="*", help="add rule drafts (no package: every package)")

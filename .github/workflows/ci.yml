@@ -18,8 +18,10 @@ jobs:
           python-version: "3.12"
       - name: install the pinned tools
         run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: install csdebug (editable, with the pinned setuptools)
+        run: python -m pip install --no-build-isolation --no-deps -e .
       - name: scrub (no private names, no run output)
-        run: git ls-files -z | xargs -0 python checks/scrub.py
+        run: git ls-files -z | xargs -0 csdebug scrub
       - name: ruff check
         run: ruff check .
       - name: ruff format

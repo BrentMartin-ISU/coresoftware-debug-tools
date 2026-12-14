@@ -1,6 +1,6 @@
 # Known issues in the sweep tools
 
-Open problems in `tidy/sweep.py`, `tidy/audit.py` and `tidy/writeup.py`, found in the final reviews and not fixed yet.
+Open problems in `csdebug/sweep.py`, `csdebug/audit.py` and `csdebug/writeup.py`, found in the final reviews and not fixed yet.
 Each line: what goes wrong, when, and what to do about it. Remove a line when its fix lands.
 
 ## Can change the numbers
@@ -28,7 +28,7 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
 - **"N files failed to compile" counts error locations, not files.** An error in a header counts as one "file" no
   matter how many `.cc` files include it (trackreco's 1 failure is a trackbase header). The done-check uses the built
   files' errors, so it is right; only the count reads oddly.
-- **The analyzer misses the two commonest null bugs** (listed as blind spots in `tidy/cases/expected.toml`): a null
+- **The analyzer misses the two commonest null bugs** (listed as blind spots in `csdebug/cases/expected.toml`): a null
   returned by a helper (`findNode::getClass`), and a null check that prints with `std::cout`. `clang --analyze` finds
   the second with `c++-stdlib-inlining=false`; passing that through clang-tidy did not work yet.
 

@@ -12,7 +12,8 @@ def test_ci_runs_lint_tests_scrub():
         "ruff check",
         "ruff format --check",
         'pytest -q -m "not stack"',
-        "checks/scrub.py",
+        "csdebug scrub",
+        "pip install --no-build-isolation --no-deps -e .",
         "--require-hashes",
     ):
         assert step in text, step

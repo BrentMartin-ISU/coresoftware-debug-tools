@@ -1,12 +1,12 @@
-"""tidy/cases.py: rebuilt bug cases judged against their expectations (flagged by a check, or a known blind spot)."""
+"""csdebug/cases.py: rebuilt bug cases judged against their expectations (flagged by a check, or a known blind spot)."""
 
 import json
 
-import cases
 import pytest
-from cases import CASES, Result, judge, load_expected, ok
 
-from tidy import Diagnostic
+from csdebug import cases
+from csdebug.cases import CASES, Result, judge, load_expected, ok
+from csdebug.clang_tidy import Diagnostic
 
 NULL = "clang-analyzer-core.NullDereference"
 BLIND = {"flagged": False, "reason": "no array-bounds check"}
@@ -56,7 +56,7 @@ def test_every_case_file_has_an_expectation():
 
 
 def test_cases_folder_is_per_checkout():
-    from cases import build_folder
+    from csdebug.cases import build_folder
 
     devtools = CASES.parent.parent
     assert build_folder().name == "cases" and build_folder().parent.name == devtools.name

@@ -1,6 +1,6 @@
-"""checks/scrub.py: nothing private and no run output in what is committed."""
+"""csdebug/scrub.py: nothing private and no run output in what is committed."""
 
-from scrub import machine_patterns, scrub
+from csdebug.scrub import machine_patterns, scrub
 
 
 def problems(name: str, content: bytes, patterns: list[str] | None = None) -> list[str]:

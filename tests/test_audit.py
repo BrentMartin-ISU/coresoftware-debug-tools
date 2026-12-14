@@ -1,12 +1,12 @@
-"""tidy/audit.py: verdicts per analyzer hit, matched against a package's last sweep run."""
+"""csdebug/audit.py: verdicts per analyzer hit, matched against a package's last sweep run."""
 
 import json
 from collections import Counter
 
 import pytest
 
-import audit
-from audit import DRAFT, Entry, load, match, stub_text
+from csdebug import audit
+from csdebug.audit import DRAFT, Entry, load, match, stub_text
 
 NULL = "clang-analyzer-core.NullDereference"
 K = ("p/A.cc", NULL, "m")

@@ -5,7 +5,7 @@ repos:
     hooks:
       - id: scrub
         name: scrub (no private names, no run output; the repository is public)
-        entry: python checks/scrub.py
+        entry: python -m csdebug scrub
         language: python
         types: [file]
       - id: ruff-check

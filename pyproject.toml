@@ -1,0 +1,22 @@
+# The csdebug package and its one command. Standard library only: no dependencies at run time.
+# Install (editable, from this folder): .venv/bin/pip install --no-build-isolation --no-deps -e .
+# (--no-build-isolation: build with the hash-pinned setuptools of requirements-dev.txt, not one fetched unpinned)
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "csdebug"
+version = "0.1.0"
+description = "Bug hunting for sPHENIX coresoftware: the clang static analyzer swept over a checkout, rebuilt bug cases, an audit of every hit"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+csdebug = "csdebug.cli:main"
+
+[tool.setuptools]
+packages = ["csdebug"]
+
+[tool.setuptools.package-data]
+csdebug = ["cases/*.cc", "cases/*.toml", "strict-checks.txt"]

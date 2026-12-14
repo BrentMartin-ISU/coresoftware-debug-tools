@@ -15,7 +15,7 @@ who = "Brent"          # "Claude (draft)" = a draft for Brent's review, not yet 
 date = "2026-12-13"
 ```
 
-`tidy/audit.py --stub <package>` adds empty entries for the hits of the last run that have none; fill them in by hand.
+`csdebug audit --stub <package>` adds empty entries for the hits of the last run that have none; fill them in by hand.
 Nothing rewrites an entry. How entries are matched and shown: `docs/how-it-works/tidy.md`, "Audit and write-up".
 
 Open problems in the tools themselves (not in coresoftware): `audit/known-issues.md`.

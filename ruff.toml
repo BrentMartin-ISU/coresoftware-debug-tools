@@ -1,4 +1,4 @@
-# ruff for this repository's Python (tidy/, tests/): the pre-commit hooks and CI run it with this file.
+# ruff for this repository's Python (csdebug/, tests/): the pre-commit hooks and CI run it with this file.
 line-length = 120
 target-version = "py312"
 
@@ -7,5 +7,4 @@ target-version = "py312"
 select = ["F", "B", "I", "RUF059"]
 
 [lint.isort]
-# as dev-tools sorts them, so the lifted files stay identical; packaging (step 2) makes every module first-party
-known-first-party = ["settings", "stack", "compile_commands", "tidy", "audit"]
+known-first-party = ["csdebug"]

@@ -70,6 +70,28 @@ def test_linux_without_stack_is_reported(tmp_path, monkeypatch):
     assert "stack not found" in text and 'STACK = "none"' in text
 
 
+def test_no_ensurepip_names_the_apt_line():
+    assert "apt install python3.12-venv" in install.venv_problem(False, (3, 12), "Linux")
+    assert install.venv_problem(True, (3, 12), "Linux") is None
+
+
+def test_broken_venv_is_not_kept(root):
+    bin_dir = root / ".venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "python").write_text("not a python\n")  # half-made
+    assert not install.venv_healthy(root)
+    (bin_dir / "python").unlink()
+    (bin_dir / "python").symlink_to(root / "gone" / "python3.12")  # its Python was removed (brew upgrade)
+    assert not install.venv_healthy(root)
+
+
+def test_venv_step_stops_with_the_line(root, monkeypatch):
+    monkeypatch.setattr(install.importlib.util, "find_spec", lambda name: None)
+    with pytest.raises(install.SetupError, match="apt install"):
+        install.step_venv(root, "Linux")
+    assert not (root / ".venv").exists()
+
+
 def test_next_line_quotes_a_path_with_spaces(root):
     assert "'" + str(root / ".venv/bin/activate") + "'" in install.next_line(root)
 

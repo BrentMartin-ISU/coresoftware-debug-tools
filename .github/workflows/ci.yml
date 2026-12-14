@@ -28,3 +28,24 @@ jobs:
         run: ruff format --check .
       - name: tests
         run: python -m pytest -q -m "not stack"
+
+  # The rebuilt bug cases on Ubuntu's LLVM 20 and GCC 14 instead of the sPHENIX stack (not reachable from CI), with
+  # STACK = "none": tools from PATH, no release headers. Informational: it never fails the workflow until this image
+  # is shown to give the stack's results.
+  cases:
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    continue-on-error: true
+    steps:
+      - name: install LLVM 20, GCC 14 and Python (Ubuntu's signed archive)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends clang-20 clang-tidy-20 g++-14 python3 ca-certificates git
+          ln -sf g++-14 /usr/bin/g++
+      - uses: actions/checkout@v4
+      - name: rebuilt cases
+        env:
+          CSDEBUG_CONFIG: /tmp/ci.toml
+        run: |
+          printf 'STACK = "none"\n' > /tmp/ci.toml
+          PATH="/usr/lib/llvm-20/bin:$PATH" python3 -m csdebug cases

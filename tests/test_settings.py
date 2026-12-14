@@ -1,4 +1,6 @@
-"""settings.load_config: the local settings, from config.local.toml (git-ignored)."""
+"""settings: the local settings, from config.local.toml (git-ignored), the stack location and the cache folder."""
+
+from pathlib import Path
 
 import pytest
 
@@ -7,7 +9,7 @@ from csdebug.settings import load_config
 
 
 def test_missing_file_gives_empty_values(tmp_path):
-    assert load_config(tmp_path / "none.toml") == {"SPHENIX_RELEASE": "", "PRIVATE_PATTERNS": ""}
+    assert load_config(tmp_path / "none.toml") == {"SPHENIX_RELEASE": "", "PRIVATE_PATTERNS": "", "STACK": ""}
 
 
 def test_values_read(tmp_path):
@@ -33,3 +35,26 @@ def test_override_variable(tmp_path, monkeypatch):
 
 def test_release_default(tmp_path):
     assert settings.release(load_config(tmp_path / "none.toml")) == settings.DEFAULT_RELEASE == "ana.590"
+
+
+def test_stack_default_and_none(tmp_path):
+    default = load_config(tmp_path / "none.toml")
+    assert settings.setup_script(default) == settings.DEFAULT_STACK + "/opt/sphenix/core/bin/sphenix_setup.sh"
+    assert settings.DEFAULT_STACK == "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"
+    assert settings.setup_script({"STACK": "/other/mount"}) == "/other/mount/opt/sphenix/core/bin/sphenix_setup.sh"
+    assert settings.setup_script({"STACK": "none"}) is None
+
+
+def test_cache_dir_respects_xdg(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    assert settings.cache_dir() == tmp_path / "xdg" / "csdebug"
+    monkeypatch.setenv("XDG_CACHE_HOME", "relative/path")  # the XDG spec: a relative value is ignored
+    assert settings.cache_dir() == Path.home() / ".cache" / "csdebug"
+    monkeypatch.delenv("XDG_CACHE_HOME")
+    assert settings.cache_dir() == Path.home() / ".cache" / "csdebug"
+
+
+def test_no_wsl_mentions():
+    """Linux only: the code assumes it runs on Linux; Windows is one README line."""
+    package = Path(settings.__file__).parent
+    assert [p.name for p in package.glob("*.py") if "wsl" in p.read_text(encoding="utf-8").lower()] == []

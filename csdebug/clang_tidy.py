@@ -1,4 +1,4 @@
-"""clang-tidy with the repo's .clang-tidy and the CI job's flags, on one coresoftware checkout (runs in WSL).
+"""clang-tidy with the repo's .clang-tidy and the CI job's flags, on one coresoftware checkout.
 
     python3 -m csdebug.clang_tidy [--json] [--checks LIST] [--header-filter RE] [FILE.cc ...]
 

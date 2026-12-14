@@ -29,7 +29,7 @@ GENERIC = (
 
 
 def machine_patterns(env: Mapping[str, str], cwd: str | None = None) -> list[str]:
-    """This machine's user folder (Windows, Linux, and the Windows one seen from WSL), user and computer name."""
+    """This machine's user folder (Windows, Linux, and /mnt/c/Users/<name>), user and computer name."""
     names = {Path(env.get("USERPROFILE") or env.get("HOME") or "").name}
     if m := re.search(r"[/\\]Users[/\\]([^/\\]+)", cwd or ""):
         names.add(m[1])

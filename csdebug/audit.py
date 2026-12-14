@@ -1,6 +1,6 @@
 """Verdicts on the analyzer sweep's hits: one audit file per package, matched against its last run.
 
-    csdebug audit --stub offline/packages/trackreco    (in the checkout, in WSL)
+    csdebug audit --stub offline/packages/trackreco    (in the checkout)
     csdebug audit --rules [PACKAGE ...]               (every package by default)
 
 An audit file, audit/<package>.toml in dev-tools, holds one [[hit]] per hit key (format: audit/README.md). Brent writes

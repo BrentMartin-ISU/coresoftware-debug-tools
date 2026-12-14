@@ -1,6 +1,6 @@
 """The analyzer sweep's write-up: every package's state, the blind spots, and every hit with its path and verdict.
 
-    csdebug writeup [--out PATH]    (in the coresoftware checkout, in WSL)
+    csdebug writeup [--out PATH]    (in the coresoftware checkout)
 
 Reads the last-run file of every package of the checkout (sweep.py), the cases result (cases.py) and the audit files
 (audit.py), and writes Markdown, by default to docs/sweep/write-up.md in dev-tools. Per package: the done-check, the

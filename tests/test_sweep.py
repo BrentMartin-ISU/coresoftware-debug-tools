@@ -14,7 +14,7 @@ NULL = "clang-analyzer-core.NullDereference"
 
 @pytest.fixture(autouse=True)
 def no_stack(monkeypatch, tmp_path):
-    # no stack on Windows, and nothing written under the real home folder (out_dir is ~/kfpcheck/tidy/...)
+    # no stack on Windows, and nothing written under the real home folder (out_dir is under ~/.cache/csdebug)
     monkeypatch.setattr(sweep, "_env", lambda: {"G4_MAIN": "/g4"})
     monkeypatch.setattr(sweep.compile_commands, "out_dir", lambda repo: tmp_path / "out")
     monkeypatch.setattr(sweep.stack, "release", lambda: "test-release")  # not the local config

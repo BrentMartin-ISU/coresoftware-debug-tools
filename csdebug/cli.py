@@ -1,6 +1,6 @@
 """One command for the tools: csdebug <sub> [ARGS ...] hands ARGS to that module's main and returns its exit code.
 
-csdebug sweep --package offline/packages/trackreco    (in the coresoftware checkout, in WSL)
+csdebug sweep --package offline/packages/trackreco    (in the coresoftware checkout)
 csdebug <sub> --help                                  (each sub's own options)
 """
 

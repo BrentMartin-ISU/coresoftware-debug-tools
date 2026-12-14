@@ -9,15 +9,16 @@ collaboration can install and run.
 
 ## What it needs
 
-Linux with the sPHENIX stack on CVMFS (an sPHENIX node, WSL on Windows, or a Linux container): it uses the stack's
-LLVM 20 clang-tidy and the release headers. Python 3.12 or newer; nothing outside the standard library.
+Linux with the sPHENIX stack on CVMFS (an sPHENIX node, a VM or a Linux container): it uses the stack's LLVM 20
+clang-tidy and the release headers. Python 3.12 or newer; nothing outside the standard library.
+Windows: run everything inside WSL.
 
 ## Setup
 
 ```bash
 git clone <this repository> coresoftware-debug-tools     # beside your coresoftware checkout
 cd coresoftware-debug-tools
-cp config.example.toml config.local.toml                  # optional: release, private names
+cp config.example.toml config.local.toml                  # optional: release, stack location, private names
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt   # tests and hooks
 .venv/bin/pip install --no-build-isolation --no-deps -e .   # the csdebug command (in .venv/bin; activate, or add it to PATH)
 .venv/bin/pre-commit install                              # commit hooks: scrub, ruff (see .pre-commit-config.yaml)
@@ -36,6 +37,9 @@ csdebug audit --rules                     # rule drafts for every package
 csdebug writeup                           # docs/sweep/write-up.md (not committed)
 csdebug <sub> --help                      # each one's options
 ```
+
+Outputs (compile_commands.json, baselines, last runs) go to `~/.cache/csdebug/<checkout>-<hash>/`
+(`$XDG_CACHE_HOME/csdebug` when that is set), one folder per checkout.
 
 ## Tests
 

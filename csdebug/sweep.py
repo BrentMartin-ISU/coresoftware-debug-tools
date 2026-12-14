@@ -1,4 +1,4 @@
-"""clang-analyzer over KFParticle_sPHENIX, reported against an accepted baseline (runs in WSL).
+"""clang-analyzer over KFParticle_sPHENIX, reported against an accepted baseline.
 
     csdebug sweep [--accept] [--baseline PATH] [FILE.cc ...]
 
@@ -298,7 +298,7 @@ def run(argv: list[str]) -> int:
     files = named or compile_commands.package_sources(repo, pkg)
     checked = set(named) if named else None
     if args.baseline is not None and not args.baseline.is_absolute():
-        raise RuntimeError(f"--baseline {args.baseline} must be an absolute path (a WSL path when run in WSL)")
+        raise RuntimeError(f"--baseline {args.baseline} must be an absolute path")
     if args.baseline is None and pkg == compile_commands.KFP and (moved := migrate(repo)):
         print(moved, file=sys.stderr)
     path = args.baseline or baseline_path(repo, pkg)

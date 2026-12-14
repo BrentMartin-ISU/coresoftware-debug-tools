@@ -1,15 +1,22 @@
-# Development tools (pytest, ruff, pre-commit; setuptools to install csdebug itself) with every dependency,
+# Development tools (pytest, ruff, basedpyright, pre-commit; setuptools to install csdebug itself) with every dependency,
 # hash-pinned, Linux x86_64 and macOS (arm64, x86_64).
 # Install: python3 install.py, which makes .venv and runs .venv/bin/pip install --require-hashes -r requirements-dev.txt
 # Generated 2026-12-13: pip download --no-deps --only-binary=:all: of these pins (the versions dev-tools pins), then
 # sha256 of each wheel. ruff and pyyaml are the only platform wheels: ruff carries one per OS and CPU, pyyaml its
 # CPython 3.12 (CI), 3.13 (Homebrew's usual) and 3.14 wheels for each. The macOS hashes (2026-12-14) are PyPI's
 # JSON `digests` (https://pypi.org/pypi/<name>/<version>/json). Regenerate the same way to upgrade.
+# basedpyright (pyright as a wheel: the `pyright` package fetches Node from npm at run time, unpinned) and its Node
+# wheel (Linux x86_64, macOS arm64 and x86_64): PyPI JSON digests, 2026-12-14.
+basedpyright==1.40.2 --hash=sha256:3a53aeb93a86675ded0e12bc27bd8476c1742356de07ad8cab67bff18110c690
 cfgv==3.5.0 --hash=sha256:a8dc6b26ad22ff227d2634a65cb388215ce6cc96bbcc5cfde7641ae87e8dacc0
 distlib==0.4.5 --hash=sha256:5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61
 filelock==4.5.0 --hash=sha256:a8ddb01559ffd4c9c946fca85ab44e6f02510d6274b95a6a6c465644b953fa36
 identify==2.6.20 --hash=sha256:6a16b69b93187244e0548cbfd25b3e4a6f9a7a2ad784625c3bec2b8d27b81aaa
 iniconfig==2.3.1 --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
+nodejs-wheel-binaries==24.19.0 \
+    --hash=sha256:4196a947bcc883f2003ab101762d729f3e99b5e86b75bd09151563403e2eceb8 \
+    --hash=sha256:e12cbfd69089504e42fb14194ce734a9dcf3eb38c820ca63dd511d36fb964e9c \
+    --hash=sha256:1c890adf4b7e6556ccc1ca66c866bb81884b6c9a581dee4e530dc7f78fb9d514
 nodeenv==1.12.0 --hash=sha256:80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d
 packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
 platformdirs==4.14.10 --hash=sha256:07e98f10d92bf06a67da3ed7c0ddaf972b44d2325294e42e63bf7ac56eb98207

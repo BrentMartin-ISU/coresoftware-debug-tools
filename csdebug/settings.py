@@ -22,7 +22,7 @@ DEFAULT_RELEASE = "ana.590"
 
 def load_config(path: Path | None = None) -> dict[str, str]:
     path = Path(path or os.environ.get("CSDEBUG_CONFIG") or DEFAULT_PATH)
-    config = dict.fromkeys(KEYS, "")
+    config: dict[str, str] = dict.fromkeys(KEYS, "")
     if not path.is_file():
         return config
     with open(path, "rb") as f:

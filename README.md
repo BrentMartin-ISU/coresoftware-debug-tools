@@ -22,7 +22,7 @@ python3 coresoftware-debug-tools/install.py
 ```
 
 `install.py` makes `.venv` in the clone, installs the hash-pinned development tools and the `csdebug` command into it,
-installs the commit hooks (scrub, ruff), copies `config.example.toml` to `config.local.toml` (release, stack location,
+installs the commit hooks (scrub, ruff, basedpyright type check), copies `config.example.toml` to `config.local.toml` (release, stack location,
 private names; an existing one is kept) and reports the analyzer tools it finds. Run it again after a pull that
 changes `requirements-dev.txt`; it is safe to rerun. It never installs system packages: it prints the line to run.
 `csdebug` is in `.venv/bin`: activate the venv, or add that folder to PATH.

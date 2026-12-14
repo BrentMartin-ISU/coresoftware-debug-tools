@@ -30,6 +30,10 @@ merged with the static sweep, with both run in parallel.
   "stop" design. Brent, 2026-12-14: build the no-stop pass first, and decide from its results whether the stop pass is
   needed. Its open questions (rerun past an abort or not; a canary that can't fault) wait until then.
 - Spreading runs over cluster batch jobs: single-node runs first.
+- Building in RAM (Brent, 2026-12-14): later, the build folders go to memory (for example `/dev/shm` or the node's
+  tmpfs) to cut disk writes, since this tool rebuilds packages for testing and throws the builds away. For now they
+  go to the clone's `out/`. Open until then: which folder the nodes offer and its size limit, and whether the install
+  (loaded by the run) stays in RAM too or is copied out.
 - The merged static + runtime report: later, but the row format is shared now (below) so the merge needs no rework.
 - Logic bugs (`filter_rejects_valid`, `cut_carries_over`, `flag_not_restored`): no runtime check can see valid code
   doing the wrong thing.
@@ -174,6 +178,21 @@ The static sweep's findings already use the same record, which is what makes the
    This list is written into this document before the first chain run, so the target is fixed before the results
    come in.
 
+   **Written 2026-12-14, after the first run (late; the risk below came true).** The presentation's bugs, as rebuilt
+   in `csdebug/cases/` (each case names the code it rebuilds), checked against coresoftware master on 2026-12-14:
+
+   | Bug | Package | Reached by the KFP chain? | Runtime check that can see it |
+   |---|---|---|---|
+   | `StreakSidebandFilter.cc:83`: neighbour index `size()` at phi bin 0 (std::vector read past the row) | jetbackground | no | `_GLIBCXX_ASSERTIONS` or ASan; fires on every event |
+   | `EventEvaluator.cc:539`: `>` for `>=`, writes one past a `new float[_maxNHits]` array | g4eval (simulation) | no | ASan only (a heap array: UBSan can't see its size); needs an event with 10000 hits |
+   | `GlobalVertexMapv1::CopyTo`: clone leaked for a vertex with no sub-vertices | globalvertex (called from CaloEmbedding) | library loaded, function not called | ASan's leak check; needs the embedding chain |
+   | PID on intermediates (KFParticle `usePID`) | KFParticle_sPHENIX | yes | none: a logic bug |
+   | `PHSimpleVertexFinder`: loosened DCA cut kept for later crossings | trackreco | yes | none: a logic bug |
+   | `TpcClusterizer.cc:1615`: alignment left off after a skipped laser event | tpc | yes | none: a logic bug |
+
+   So the first KFP run (UBSan, 50 events, only the canary reported) could not have found any of them: that result
+   is expected, not evidence the chain is clean. Finding them needs new passes and chains (see "Next" below).
+
 ### 9. Tests
 
 - Fast suite:
@@ -199,6 +218,17 @@ The static sweep's findings already use the same record, which is what makes the
   documented in the report's notes.
 - **Success item 3 is not yet written:** Brent will supply the list after the build. The risk is a target set after
   the results. Check: the list is in this document before the first chain run.
+
+## Next (proposed 2026-12-14, not yet decided)
+
+To reach the bugs in success item 3, in order of cost:
+1. **An assertions pass** (`-D_GLIBCXX_ASSERTIONS`, a "stop" pass: the first failure aborts) plus a **jets chain**
+   (`chains/jets/`, calo DSTs through `StreakSidebandFilter`). Expected: an abort at `StreakSidebandFilter.cc:83` on
+   the first event. This is the first proof the tool finds a real bug.
+2. **An ASan pass** (heap bounds, use-after-free, leaks): sees `EventEvaluator.cc:539` and `CopyTo`, but needs ASan
+   preloaded into `root.exe`, ROOT's own leak reports filtered, and the simulation and embedding chains.
+3. **The logic bugs** are out of reach of any sanitizer; they need checks that know the intent (physics invariants
+   or reference comparisons, as kfpcheck does).
 
 ## Left to the builder
 

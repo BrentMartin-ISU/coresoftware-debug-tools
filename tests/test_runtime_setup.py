@@ -54,7 +54,8 @@ def test_host_must_match_the_stack():
     problems = setup.setup_problems("Linux", {}, {"OFFLINE_MAIN": OFFLINE}, exists=lambda p: True, os_release=UBUNTU)
     assert len(problems) == 1 and "Ubuntu 24.04" in problems[0] and "EL9" in problems[0]
     assert setup.host_problem({}, {"ID": "rocky", "VERSION_ID": "9.4", "PRETTY_NAME": "Rocky 9.4"}) is None
-    assert "8.10" in setup.host_problem({}, {"ID": "almalinux", "VERSION_ID": "8.10", "PRETTY_NAME": "Alma 8.10"})
+    problem = setup.host_problem({}, {"ID": "almalinux", "VERSION_ID": "8.10", "PRETTY_NAME": "Alma 8.10"})
+    assert problem is not None and "8.10" in problem
 
 
 def test_os_release_parsed(tmp_path):

@@ -21,12 +21,40 @@ macros.
 
 **Spec:** `docs/design/2026-12-14-runtime-analyzer-design.md`
 
+## Status and rules for the implementer (read first; updated 2026-12-14)
+
+**Done:** Tasks 2, 3, 4a and F (F1–F15). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
+`run.py`, `canary.cc`) and `chains/kfp/`. **Where this plan's text for a done task differs from the code, the code
+wins**: it was changed on purpose (F1–F15, and Task 2 was built without a `[modules]` table). Read those files before
+starting; do not rebuild them.
+
+**Left, in this order:** Task 1 → Task 4 → Task 5 → Task 6. Task 1 waits for the first cluster run's output (see its
+Step 0).
+
+**Rules:**
+- Never commit. End each task with its files staged by path (`git add -- <paths>`); Brent reviews the staged diff in
+  his editor and commits.
+- No real data in the repository: no output, counts, file names or logs copied from a real run, no BNL access
+  details. Test text is written by hand in the real format. The production path in the macro is allowed.
+- Test first: write the task's tests, run them and see them fail, then implement.
+- Fast checks before staging, from the repository root in Linux or WSL (the `.venv` is a Linux venv):
+  `.venv/bin/python -m pytest -q -m "not stack"`, `.venv/bin/ruff check . && .venv/bin/ruff format --check .`,
+  `git ls-files -co --exclude-standard -z | xargs -0 .venv/bin/csdebug scrub`. All must pass; report the timings.
+  Wrap pytest in `timeout 300`.
+- Tests marked `stack` run only on an sPHENIX EL9 node; off it they skip. Nothing here can check a build or a run:
+  say so rather than claim it works.
+- Python 3.12 standard library only; no new dependencies.
+
+**Later, not in this plan:** building in RAM to cut disk writes (see the design's Non-goals). Keep every build
+path going through `build.pass_dir` so that move stays a one-place change.
+
 ## Global Constraints
 
 - Cluster only. Off the cluster, exit 2 with one line per missing piece.
 - One pass for now, `ubsan`: `-fsanitize=undefined -fno-omit-frame-pointer -g -O1`. Recoverable.
   `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0:log_path=<run>/ubsan`.
-- Results in the cache (`compile_commands.out_dir(<checkout>) / "runtime"`), never the repository.
+- Results in the clone's gitignored `out/<checkout>-<hash>/runtime/` (`build.pass_dir(checkout).parent`), never
+  committed (F15: the cluster's home quota is too small for `~/.cache`).
 - Findings are `csdebug.finding.Finding` with `source = "runtime"`, `check = "ubsan"` and the stack frames as evidence
   (one path of `Note`s).
 - The `kfp` chain's packages, in order: `offline/packages/tpctrackreco`, `offline/packages/trackreco`,
@@ -38,8 +66,7 @@ macros.
   - 1: it ran, but the canary was missing or a listed package loaded the release copy;
   - 2: it could not run (setup, build or chain file).
 - Fast tests (`-m "not stack"`) never need the stack. Cluster tests are marked `stack`.
-- Brent sees each task's diff and says yes before Claude writes it (`no-edits-without-consent`). Claude never
-  commits: each task ends staged, by path.
+- Each task is written and left staged, by path; Brent reviews the staged diff in his editor. Never commit.
 
 ## Review Focus
 
@@ -60,12 +87,15 @@ macros.
 **Milestone 1, the first cluster run:** Task 2 → Task 3 → Task 4a → Task F (F1–F5) → Brent runs it on a node.
 (Done early at Brent's request for the rerun: F6–F14, and F15 from the first run.)
 
-**Milestone 2:** Task F (F6–F14) → Task 1 (its synthetic test text shaped like the first run's real reports, never copied from them) →
+**Milestone 2:** Task 1 (its synthetic test text shaped like the first run's real reports, never copied from them) →
 Task 4 (the full version, replacing 4a's summary) → Task 5 → Task 6.
 
 For this plan, Brent reviews each task's staged diff in his editor instead of approving it in chat first.
 
 ### Task 4a: The thin run (Milestone 1)
+
+**Done.** `run.py` has `run_env`, `loaded_libs`, `where_loaded`, `first_summary`, `_read_logs` (1 GiB cap) and
+`main`. Task 4 replaces `first_summary` and keeps the rest.
 
 **Files:**
 - Create: `csdebug/runtime/run.py` (first version), `csdebug/runtime/__init__.py` (`main = run.main`)
@@ -75,12 +105,12 @@ For this plan, Brent reviews each task's staged diff in his editor instead of ap
 
 **Interfaces:** `run_env` and `loaded_libs` exactly as in Task 4 (Task 4 keeps them), plus `main(argv) -> int`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_run_env`, as in Task 4.
   - `test_loaded_libs`: `CSDEBUG_LIB` lines are read; with none printed, the result is `None`.
   - `test_off_cluster_exit_2`, as in Task 4.
-- [ ] **Step 2: Run them and watch them fail.**
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them and watch them fail.**
+- [x] **Step 3: Implement.**
   - The same arguments and order as Task 4, steps 1–7.
   - Then it prints:
     - the run folder;
@@ -89,8 +119,8 @@ For this plan, Brent reviews each task's staged diff in his editor instead of ap
     - for each listed package's libraries, whether they loaded from the install, from the release, or not at all
       (`layout.libraries` plus `loaded_libs`).
   - Exit 0 when the canary fired and nothing loaded from the release; otherwise 1. Exit 2 when it could not run.
-- [ ] **Step 4: Run them and see them pass,** then the fast suite and ruff.
-- [ ] **Step 5: Stage** the files above.
+- [x] **Step 4: Run them and see them pass,** then the fast suite and ruff.
+- [x] **Step 5: Stage** the files above.
 
 ### Task F: CodeRabbit's findings on PR #4 (marked for correction, 2026-12-14)
 
@@ -168,6 +198,18 @@ reading, and by the first cluster run.
   - `Row(finding: Finding, package: str | None, count: int, modules: tuple[str, ...], suspect: bool)`;
   - `group(reports: list[Report], roots: Roots, suspect_packages: set[str]) -> list[Row]`.
 
+- [ ] **Step 0: Write `tests/data/ubsan-sample.txt` by hand** (needs Brent's first cluster run output to copy the
+  *format* from, never its content). Real UBSan log shape, one report:
+  ```
+  /x/co/offline/packages/trackreco/A.cc:12:5: runtime error: load of null pointer of type 'int'
+      #0 0x4f1 in PHSimpleVertexFinder::process_event(PHCompositeNode*) /x/co/offline/packages/trackreco/A.cc:12:5
+      #1 0x9a0 in Fun4AllServer::process_event() (/opt/lib/libfun4all.so+0x9a0)
+  ```
+  Include, with made-up paths under `/x/co` (checkout), `/x/install` and `/x/offline_main`: the report above; a
+  report in an installed header (`/x/install/include/trackbase/TrkrDefs.h`); one in Eigen under `/cvmfs/...`; one
+  whose message has a `0x...` address; the canary's report from `canary.cc`; and a frame inside the canary's
+  `(anonymous namespace)`. If the real output differs from this shape (frame layout, `SUMMARY:` lines), follow the
+  real shape and note the difference in the ledger.
 - [ ] **Step 1: Write the failing tests.**
   - `test_parse_line_and_frames`: a report line `/x/co/offline/packages/trackreco/A.cc:12:5: runtime error: load of null pointer of type 'int'`,
     then frames `#0 0x4f1 in PHSimpleVertexFinder::process_event(PHCompositeNode*) /x/co/offline/packages/trackreco/A.cc:12:5`
@@ -204,6 +246,14 @@ reading, and by the first cluster run.
 
 ### Task 2: Chains, setup check and package layout
 
+**Done.** Built differently from the text below in these ways (the code is the reference):
+- `Chain(name, folder, macro, packages, source)`: no `modules` field and no `[modules]` table. Task 4 maps a module
+  to its package by its class instead (see Task 4).
+- `setup_problems(system, config, env, exists=..., os_release=None)` also checks the host is EL with the stack's
+  major version (`host_problem`).
+- `layout` also has `include_dir`, `header_owners(checkout, packages) -> dict[str, str]` ("<dir>/<name>.h" →
+  package) and follows bare and quoted sibling includes (F7).
+
 **Files:**
 - Create: `csdebug/runtime/setup.py`, `csdebug/runtime/layout.py`
 - Create: `chains/README.md`, `chains/kfp/chain.toml`, `chains/kfp/Fun4All_HF.C`, `chains/kfp/HF_selections.C`
@@ -224,7 +274,7 @@ reading, and by the first cluster run.
     example `libtrackreco`);
   - `layout.differing_headers(checkout: Path, checked: list[str], packages: list[str], release_include: Path) -> list[str]`.
 
-- [ ] **Step 1: Write the failing tests** (temporary trees, no stack).
+- [x] **Step 1: Write the failing tests** (temporary trees, no stack).
   - `test_off_cluster_problems`: `setup_problems("Darwin", {}, {}, exists=lambda p: False)` names the OS, the
     missing setup script and the missing `$OFFLINE_MAIN`.
   - `test_stack_none_refused`: with `{"STACK": "none"}`, the result has a line containing `STACK = "none"`.
@@ -241,9 +291,9 @@ reading, and by the first cluster run.
     copy includes `<trackbase/B.h>`. B differs from the release copy and A doesn't, so the result is
     `["trackbase/B.h"]`. A header missing from the release counts as differing. Headers of checked packages are
     never compared.
-- [ ] **Step 2: Run them and watch them fail.** Run
+- [x] **Step 2: Run them and watch them fail.** Run
   `.venv/bin/python -m pytest -q tests/test_runtime_setup.py tests/test_runtime_layout.py`. Expected: FAIL.
-- [ ] **Step 3: Implement both modules and the chain files.**
+- [x] **Step 3: Implement both modules and the chain files.**
   - **`setup_problems`:** checks, in this order:
     1. the OS is Linux;
     2. there is a setup script (`STACK` is not "none");
@@ -270,12 +320,15 @@ reading, and by the first cluster run.
         against the checkout.
     - **`chains/README.md`:** what each file is, how to swap the macro (keep both csdebug blocks), and how to add a
       chain.
-- [ ] **Step 4: Run them and see them pass.** Run the same command, then ruff, then
+- [x] **Step 4: Run them and see them pass.** Run the same command, then ruff, then
   `git ls-files -co --exclude-standard -z | xargs -0 .venv/bin/csdebug scrub`.
   Expected: PASS, clean. The scrub passes on the macro: its production path is allowed (Brent, 2026-12-14).
-- [ ] **Step 5: Stage.** `git add -- csdebug/runtime/setup.py csdebug/runtime/layout.py chains tests/test_runtime_setup.py tests/test_runtime_layout.py`
+- [x] **Step 5: Stage.** `git add -- csdebug/runtime/setup.py csdebug/runtime/layout.py chains tests/test_runtime_setup.py tests/test_runtime_layout.py`
 
 ### Task 3: Build (packages and canary)
+
+**Done.** Since built: `pass_dir` is under the clone's `out/` (F15); `reset_install(folder)` empties `install/` each
+run (F2); a step timeout kills the whole process group (F6); `CANARY_FRAME` matches the canary's stack frame (F1).
 
 **Files:**
 - Create: `csdebug/runtime/build.py`, `csdebug/runtime/canary.cc`
@@ -286,43 +339,44 @@ reading, and by the first cluster run.
 - Produces:
   - `PASS = "ubsan"`, `CXXFLAGS = "-fsanitize=undefined -fno-omit-frame-pointer -g -O1"`,
     `LDFLAGS = "-fsanitize=undefined"`;
-  - `pass_dir(checkout: Path) -> Path` (`out_dir(checkout) / "runtime" / PASS`, holding `build/`, `install/` and
-    `logs/`);
+  - `pass_dir(checkout: Path) -> Path` (`settings.ROOT / "out" / out_dir(checkout).name / "runtime" / PASS`, holding
+    `build/`, `install/` and `logs/`);
   - `build_env(env: Mapping[str, str], install: Path) -> dict[str, str]`;
   - `class BuildError(Exception)` (package and log path in the message);
   - `build_package(checkout: Path, package: str, folder: Path, env: Mapping[str, str], jobs: int) -> None`;
   - `build_canary(folder: Path, env: Mapping[str, str]) -> Path` (the built `libcsdebug_canary.so`);
   - `CANARY_FILE = "canary.cc"`.
 
-- [ ] **Step 1: Write the failing fast tests.**
+- [x] **Step 1: Write the failing fast tests.**
   - `test_build_env_flags_and_paths`: `CXXFLAGS`, `CFLAGS` and `LDFLAGS` carry the pass flags. `LD_LIBRARY_PATH`
     and `PATH` start with the install's `lib` and `bin`. `CPPFLAGS` starts with `-I<install>/include`. The env passed
     in is not changed.
-  - `test_pass_dir_in_cache`: it is under `compile_commands.out_dir(checkout)` and ends in `runtime/ubsan`.
-- [ ] **Step 2: Run them and watch them fail.** Run `.venv/bin/python -m pytest -q tests/test_runtime_build.py`.
+  - `test_pass_dir_local_not_home`: it is under the clone's `out/` and ends in `runtime/ubsan`.
+- [x] **Step 2: Run them and watch them fail.** Run `.venv/bin/python -m pytest -q tests/test_runtime_build.py`.
   Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
   - **`build_package`:** a fresh `build/<package>` folder. It runs `<checkout>/<package>/autogen.sh --prefix=<install>`,
     then `make -j<jobs>`, then `make install`, with all output appended to `logs/<package with / as _>.log`. A
     non-zero exit raises `BuildError`.
   - **`canary.cc`:** a constructor function (`__attribute__((constructor))`) doing signed overflow on a `volatile int`,
     so it reports from `canary.cc` as soon as it is loaded.
   - **`build_canary`:** `g++ -shared -fPIC` with the pass flags into `install/lib/`.
-- [ ] **Step 4: Run them and see them pass.** Run the fast tests and ruff. Expected: PASS, clean.
-- [ ] **Step 5: Write the `stack` test** `test_canary_reports`. It:
+- [x] **Step 4: Run them and see them pass.** Run the fast tests and ruff. Expected: PASS, clean.
+- [x] **Step 5: Write the `stack` test** `test_canary_reports`. It:
   - builds the canary with the stack env;
   - loads it from a tiny program (`dlopen`) with `UBSAN_OPTIONS=log_path=…`;
   - asserts a report from `canary.cc` that `report.parse_ubsan` reads, with a symbolised frame.
 
   This is the check for the design's unverified "readable stacks" claim. It is skipped off the cluster.
-- [ ] **Step 6: Stage.** `git add -- csdebug/runtime/build.py csdebug/runtime/canary.cc tests/test_runtime_build.py tests/test_runtime_build_stack.py`
+- [x] **Step 6: Stage.** `git add -- csdebug/runtime/build.py csdebug/runtime/canary.cc tests/test_runtime_build.py tests/test_runtime_build_stack.py`
 
 ### Task 4: Run, statuses, output and the command
 
 **Files:**
 - Create: `csdebug/runtime/run.py`; modify `csdebug/runtime/__init__.py` (`main = run.main`)
 - Modify: `csdebug/cli.py` (`SUBCOMMANDS["runtime"]`)
-- Test: `tests/test_runtime_run.py`; extend `tests/test_cli.py`'s list check to include `"runtime"`
+- Modify: `csdebug/runtime/layout.py` (`module_classes`)
+- Test: `tests/test_runtime_run.py`, `tests/test_runtime_layout.py` (`test_module_classes`); `tests/test_cli.py` already lists `"runtime"`
 
 **Interfaces:**
 - Consumes: every earlier task's names above; `csdebug.sweep.packages`; `csdebug.clang_tidy.check_checkout`;
@@ -330,18 +384,31 @@ reading, and by the first cluster run.
 - Produces:
   - `run_env(env: Mapping[str, str], install: Path, run_dir: Path, canary: Path) -> dict[str, str]`;
   - `loaded_libs(stdout: str) -> list[str] | None` (`None` when no `CSDEBUG_LIB` line was printed);
-  - `ran_modules(stdout: str) -> set[str] | None` (from `PrintTimer` output; `None` when unreadable);
-  - `statuses(chain: Chain, checked: list[str], libs: list[str] | None, ran: set[str] | None, install: Path, libraries: dict[str, list[str]], header_hits: set[str]) -> dict[str, str]`,
-    whose values are `"checked"`, `"checked (ran: unknown)"`, `"loaded but never ran"`, `"headers only, via <pkg>"`, `"not checked"`,
-    `"release copy loaded"` or `"unknown"`;
-  - `summary(rows: list[Row], statuses: dict[str, str], mixed: list[str], canary_ok: bool, crashed: int | None) -> list[str]`;
+  - `ran_modules(stdout: str) -> dict[str, str] | None`: module name → class, from the macro's
+    `CSDEBUG_RAN <module> <class>` lines (only modules with time > 0 are printed); `None` when no such line;
+  - `layout.module_classes(checkout: Path, packages: list[str]) -> dict[str, str]` (new, in `layout.py`): class name
+    → package, for each `class <Name> ... : public SubsysReco` in a package's headers (`final` and other bases
+    allowed; templates ignored);
+  - `statuses(packages: list[str], libs: list[str] | None, ran: dict[str, str] | None, install: Path, libraries: dict[str, list[str]], classes: dict[str, str], header_hits: dict[str, str]) -> dict[str, str]`,
+    whose values are `"checked"`, `"checked (ran: unknown)"`, `"loaded but never ran"`, `"headers only, via <pkg>"`,
+    `"release copy loaded"` or `"unknown"`. A package ran when some class in `ran.values()` maps to it in `classes`.
+    `header_hits` maps an unchecked package to the checked package it was reached through (below);
+  - `header_hits(rows: list[Row], checked: list[str], roots: Roots) -> dict[str, str]`: for each row whose `package`
+    is not `None` and not in `checked`, the first frame whose `path` belongs (`report.package_of`) to a checked
+    package gives `{row.package: that package}`;
+  - `summary(rows: list[Row], statuses: dict[str, str], mixed: list[str], canary_ok: bool, crashed: int | None) -> list[str]`
+    (replaces `first_summary`; keep its MIXED line, error count, canary line and exit-code line wording);
   - `main(argv: list[str]) -> int`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_run_env`: the install's `lib` comes first in `LD_LIBRARY_PATH`, and its `include` first in
     `ROOT_INCLUDE_PATH`. `UBSAN_OPTIONS` contains `print_stacktrace=1`, `halt_on_error=0` and
     `log_path=<run_dir>/ubsan`. `CSDEBUG_CANARY` is the canary path.
-  - `test_status_checked_and_release_copy`: `libtrackreco.so` loaded from the install, with a trackreco module in
+  - `test_ran_modules`: `CSDEBUG_RAN PHSimpleVertexFinder PHSimpleVertexFinder` and
+    `CSDEBUG_RAN KFP_pipi KFParticle_sPHENIX` give both; no lines gives `None`.
+  - `test_module_classes` (temporary tree): `class PHSimpleVertexFinder : public SubsysReco` in a trackreco header
+    maps to `offline/packages/trackreco`; a class not deriving from `SubsysReco` is absent.
+  - `test_status_checked_and_release_copy`: `libtrackreco.so` loaded from the install, with a trackreco class in
     `ran`, gives `checked`. Loaded from `$OFFLINE_MAIN/lib`, it gives `release copy loaded`.
   - `test_status_never_ran`: loaded from the install, but no module of the package in `ran`, gives
     `loaded but never ran`. When `ran is None`, it is `checked (ran: unknown)`, never plain `checked`.
@@ -355,11 +422,12 @@ reading, and by the first cluster run.
   - `test_summary_canary_missing`: `canary_ok=False` gives a line saying the checks were not active.
   - `test_off_cluster_exit_2`: `main(["--chain", "kfp"])` with `setup_problems` returning two lines (monkeypatched)
     returns 2 and prints both lines, with no traceback.
-- [ ] **Step 2: Run them and watch them fail.** Run `.venv/bin/python -m pytest -q tests/test_runtime_run.py tests/test_cli.py`.
+- [ ] **Step 2: Run them and watch them fail.** Run `.venv/bin/python -m pytest -q tests/test_runtime_run.py tests/test_runtime_layout.py`.
   Expected: FAIL.
 - [ ] **Step 3: Implement `run.py` and wire the CLI.**
-  - **Arguments:** `--chain NAME` or `--package PKG` (repeatable), `--jobs N` (default 8), `--timeout SECONDS`
-    (default 21600), and `--`, whose following arguments become the macro call's argument list, joined with `,`.
+  - **Arguments:** keep 4a's (`--chain` required, `--package` adds packages, `--jobs`, `--timeout`, then `--` and
+    the macro's arguments). Keep 4a's order of steps 1–7 (including `build.reset_install` before the canary) and its
+    config-error handling (F5).
   - **Order:**
     1. `setup_problems`, which exits 2 on any problem;
     2. `check_checkout`;
@@ -370,14 +438,16 @@ reading, and by the first cluster run.
     7. `root.exe -b -q '<macro>(<args>)'` in `out/<checkout>-<hash>/runtime/runs/<UTC time>/`, with `run_env` and the timeout;
     8. parse every `ubsan.*` file there;
     9. `group`, then `statuses`;
-    10. write `findings.json` (`to_json` plus a `"run"` object: statuses, mixed, canary, exit/signal, seconds, and
-        per-finding `count`/`modules`/`suspect`, keyed by index);
+    10. write `<run_dir>/findings.json`: `finding.to_json([row.finding for row in rows])`, plus a top-level `"run"`
+        object `{"statuses": {...}, "mixed": [...], "canary": bool, "returncode": int, "seconds": float,
+        "rows": [{"count": int, "modules": [...], "suspect": bool}, ...]}`, where `rows[i]` belongs to the i-th
+        finding;
     11. print the summary.
   - **Exit:** 0, or 1 when the canary report is missing or any package is `release copy loaded`. Results are
     written either way.
   - **Log cap:** the summary notes when the logs passed 1 GiB, and parsing stops there.
 - [ ] **Step 4: Run them and see them pass.** Run the same tests, the fast suite and ruff. Expected: PASS, clean.
-- [ ] **Step 5: Stage.** `git add -- csdebug/runtime csdebug/cli.py tests/test_runtime_run.py tests/test_cli.py`
+- [ ] **Step 5: Stage.** `git add -- csdebug/runtime tests/test_runtime_run.py tests/test_runtime_layout.py`
 
 ### Task 5: Runtime cases
 

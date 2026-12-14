@@ -1,0 +1,5 @@
+{
+  "include": ["csdebug", "tests", "install.py"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}

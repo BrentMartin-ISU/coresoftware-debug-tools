@@ -356,7 +356,8 @@ def test_migration_moves_old_kfp_files(tmp_path, monkeypatch):
     old.parent.mkdir(parents=True)
     old.write_text("b", encoding="utf-8")
     last_run(old).write_text("l", encoding="utf-8")
-    assert "moved" in sweep.migrate(tmp_path)
+    moved = sweep.migrate(tmp_path)
+    assert moved is not None and "moved" in moved
     assert new.read_text(encoding="utf-8") == "b" and last_run(new).read_text(encoding="utf-8") == "l"
     assert not old.exists() and sweep.migrate(tmp_path) is None
     assert new.parent.name == "sweep" and new.name == "offline__packages__KFParticle_sPHENIX.json"

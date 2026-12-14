@@ -1,0 +1,53 @@
+# What the analyzer sweep is expected to report for each case in this folder (sweep.CHECKS, the stack's LLVM).
+# flagged = "<check>": the case must be flagged by that check. flagged = false: a known blind spot, with its reason.
+# A case that differs from its expectation, either way, fails: a blind spot that starts being flagged is news.
+
+[null_after_check_logged]
+flagged = "clang-analyzer-core.NullDereference"
+
+[null_after_check_cout]
+flagged = false
+reason = "std::cout on the null branch hides the report: the analyzer inlines libstdc++ and loses the path (clang --analyze with c++-stdlib-inlining=false reports it)"
+
+[null_return_unchecked]
+flagged = false
+reason = "suppress-null-return-paths (analyzer default): a null that comes back from a called function is not reported"
+
+[use_after_free]
+flagged = "clang-analyzer-cplusplus.NewDelete"
+
+[leak_on_early_return]
+flagged = "clang-analyzer-cplusplus.NewDeleteLeaks"
+
+[uninit_read]
+flagged = "clang-analyzer-core.uninitialized.UndefReturn"
+
+[overflow_after_guard]
+flagged = false
+reason = "no array-bounds check among the enabled analyzer checks"
+rebuilds = "EventEvaluator.cc:539 (> where >= was needed)"
+
+[clone_leak]
+flagged = false
+reason = "the allocation is in a virtual CloneMe() defined in another file, so the leak checker cannot see it"
+rebuilds = "GlobalVertexMapv1::CopyTo (clone leaked when a vertex has no sub-vertices)"
+
+[filter_rejects_valid]
+flagged = false
+reason = "a logic bug: no checker knows that intermediates should skip the PID filter"
+rebuilds = "PID on intermediates (KFParticle usePID)"
+
+[streak_neighbor_wrap]
+flagged = false
+reason = "no bounds check on std::vector indexing among the enabled analyzer checks (a runtime check finds it: _GLIBCXX_ASSERTIONS or ASan)"
+rebuilds = "StreakSidebandFilter.cc:83 (size() where size() - 1 was needed)"
+
+[cut_carries_over]
+flagged = false
+reason = "a logic bug: a value meant for one loop pass is kept for the next; valid code, no checker knows the intent"
+rebuilds = "PHSimpleVertexFinder (loosened DCA cut kept for later crossings)"
+
+[flag_not_restored]
+flagged = false
+reason = "a logic bug: state left changed on an early return; valid code, no checker knows the intent"
+rebuilds = "TpcClusterizer.cc:1615 (alignment left off after a skipped laser event)"

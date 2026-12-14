@@ -1,0 +1,64 @@
+# Known issues in the sweep tools
+
+Open problems in `tidy/sweep.py`, `tidy/audit.py` and `tidy/writeup.py`, found in the final reviews and not fixed yet.
+Each line: what goes wrong, when, and what to do about it. Remove a line when its fix lands.
+
+## Can change the numbers
+
+- **Hits in headers outside the package are counted in it.** Analyzer warnings whose path ends in another
+  package's header or a release header (trackreco shows `offline/framework/phool/PHPointerList.h` and three Acts
+  headers under the release) are kept despite the header filter, so the same header hit is counted again in every
+  package that includes it: the include fan-out the design rules out. Cause (checked 2026-12-13): clang-tidy keeps a
+  header warning when the analyzer's path starts in the package's `.cc` (trackreco's `DSTClusterPruning.cc:61` ends in
+  `phool/PHPointerList.h:90`; the same hit appears in trackreco, tpccalib, g4eval and g4tpc, never in phool's own
+  sweep, so dropping it would lose it). **Chosen fix (plan A, Brent 2026-12-13, to plan after the audit):** keep
+  outside hits in the package baselines (new/fixed per package still work), but count, show and judge each once,
+  under the package owning the file, with "reached from: <packages>"; its verdict lives in the owner's audit file.
+  Hits in release headers (Acts under the release) go to an "outside coresoftware" section with `audit/_release.toml`.
+  Rejected: dropping outside hits (loses bugs only callers can trigger); counting in one includer (arbitrary).
+- **Package prefixes overlap in the header filter.** A package's header filter is its folder as a prefix, so
+  `offline/packages/tpc` also takes headers from `offline/packages/tpccalib/`, and `trackbase` from
+  `trackbase_historic/`. A header hit there can be counted in two packages. Check the full sweep's results for a hit
+  that appears under two packages before the write-up is shared. Fix: end the filter at the folder (`<package>/`).
+
+- **A clang-tidy crash can hide behind a compile error.** When some file already failed to compile, a crash of the
+  tool on another file is not told apart (`tidy.tool_failed`). The package is not done anyway (the error blocks it),
+  but the crash goes unnamed. Unverified whether the header filter can also hide a compile error in a header outside
+  the package: needs a WSL check.
+- **"N files failed to compile" counts error locations, not files.** An error in a header counts as one "file" no
+  matter how many `.cc` files include it (trackreco's 1 failure is a trackbase header). The done-check uses the built
+  files' errors, so it is right; only the count reads oddly.
+- **The analyzer misses the two commonest null bugs** (listed as blind spots in `tidy/cases/expected.toml`): a null
+  returned by a helper (`findNode::getClass`), and a null check that prints with `std::cout`. `clang --analyze` finds
+  the second with `c++-stdlib-inlining=false`; passing that through clang-tidy did not work yet.
+
+## Shown wrongly or not at all
+
+- **Markdown breaks on some text.** A `|` in a blind-spot reason splits its table cell; `<int>` in a message
+  disappears on GitHub; backticks in a message break its formatting. Fix: escape them, or put messages in code.
+- **A grown draft hides its count.** A `Claude (draft)` verdict whose hit gained copies shows only as a draft, without
+  "count N → M"; the re-check shows once the draft is confirmed.
+- **Audits of packages without a run are not shown.** Their files are checked (a typo still stops the write-up), but a
+  package that never ran in this checkout, or was renamed or removed, has its verdicts appear nowhere.
+- **The draft label repeats itself:** "draft by Claude (draft): ... (Claude (draft), date)".
+
+- **`--list-packages` shows KFP as "never run" before its first package-layout sweep,** while the old
+  `sweep-baseline.json` still exists; the first KFP sweep moves it.
+- **A single `[hit]` table instead of `[[hit]]`** is refused as "entry 1: not a table": right, but the message does
+  not say to use `[[hit]]`.
+
+## Robustness
+
+- **The cases result is checked for its fields, not their types.** A hand-broken `result.json` (`"failed": null` with
+  `"ok": false`) gives a traceback in `--list-packages` and the write-up instead of a message. The file is written by
+  `cases.py`, so this needs a hand edit to happen.
+- **Paths under the Windows home are not shortened.** Only the WSL home becomes `~`; a note path under
+  `/mnt/c/Users/<name>/` would show the name. None appear in the real output, and the private-names commit hook (R5)
+  checks for it.
+- **The KFP baseline move can stop half done.** If both old and new files exist, the stop message names the two
+  baselines even when only the last-run file conflicts; and if the second of the two moves fails, the first stays
+  moved.
+- **`is_built` counts a name in a `#` comment of `Makefile.am` as built.** No real case today.
+- **`--stub` appends in place, not atomically.** An interrupted write can leave a half entry; the next load then names
+  the bad entry.
+- **The slow sweep test writes its baseline inside its temporary clone.** Harmless (the clone is thrown away).

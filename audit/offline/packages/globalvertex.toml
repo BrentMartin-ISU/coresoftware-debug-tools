@@ -1,0 +1,19 @@
+[[hit]]
+file = "offline/packages/globalvertex/GlobalVertexMapv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'GlobalVertexMapv1::clear' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from GlobalVertexMapv1: the call in its destruction runs GlobalVertexMapv1::clear, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/globalvertex/TruthVertexMap_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TruthVertexMap_v1::clear' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TruthVertexMap_v1: the call in its destruction runs TruthVertexMap_v1::clear, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

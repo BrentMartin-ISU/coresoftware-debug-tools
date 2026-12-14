@@ -1,0 +1,289 @@
+[[hit]]
+file = "offline/framework/ffarawobjects/Gl1RawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Gl1RawHitv1::set_bco' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below Gl1RawHitv1 (Gl1RawHitv2) don't override set_bco: the call runs Gl1RawHitv1::set_bco"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/Gl1RawHitv2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Gl1RawHitv2::setEvtSequence' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Gl1RawHitv2: the call in its construction runs Gl1RawHitv2::setEvtSequence, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_FPHX_BCO' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_FPHX_BCO: the call runs InttRawHitv1::set_FPHX_BCO"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_adc' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_adc: the call runs InttRawHitv1::set_adc"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_amplitude' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_amplitude: the call runs InttRawHitv1::set_amplitude"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_bco' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_bco: the call runs InttRawHitv1::set_bco"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_channel_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_channel_id: the call runs InttRawHitv1::set_channel_id"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_chip_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_chip_id: the call runs InttRawHitv1::set_chip_id"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_fee' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_fee: the call runs InttRawHitv1::set_fee"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_full_FPHX' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_full_FPHX: the call runs InttRawHitv1::set_full_FPHX"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_full_ROC' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_full_ROC: the call runs InttRawHitv1::set_full_ROC"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_packetid' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_packetid: the call runs InttRawHitv1::set_packetid"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/InttRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'InttRawHitv1::set_word' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below InttRawHitv1 (InttRawHitv2) don't override set_word: the call runs InttRawHitv1::set_word"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxFeeIdInfov1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxFeeIdInfov1::set_bco' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxFeeIdInfov1: the call in its construction runs MvtxFeeIdInfov1::set_bco, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxFeeIdInfov1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxFeeIdInfov1::set_detField' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxFeeIdInfov1: the call in its construction runs MvtxFeeIdInfov1::set_detField, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxFeeIdInfov1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxFeeIdInfov1::set_feeId' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxFeeIdInfov1: the call in its construction runs MvtxFeeIdInfov1::set_feeId, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_bco' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_bco, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_chip_bc' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_chip_bc, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_chip_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_chip_id, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_col' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_col, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_layer_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_layer_id, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_row' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_row, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_stave_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_stave_id, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/MvtxRawHitv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'MvtxRawHitv1::set_strobe_bc' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from MvtxRawHitv1: the call in its construction runs MvtxRawHitv1::set_strobe_bc, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/OfflinePacketv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'OfflinePacketv1::setBCO' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below OfflinePacketv1 (CaloPacket, CaloPacketv1, Gl1Packet, Gl1Packetv1, Gl1Packetv2, Gl1Packetv3, LL1Packet, LL1Packetv1) don't override setBCO: the call runs OfflinePacketv1::setBCO"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/OfflinePacketv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'OfflinePacketv1::setEvtSequence' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below OfflinePacketv1 (CaloPacket, CaloPacketv1, Gl1Packet, Gl1Packetv1, Gl1Packetv2, Gl1Packetv3, LL1Packet, LL1Packetv1) don't override setEvtSequence: the call runs OfflinePacketv1::setEvtSequence"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/OfflinePacketv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'OfflinePacketv1::setHitFormat' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below OfflinePacketv1 (CaloPacket, CaloPacketv1, Gl1Packet, Gl1Packetv1, Gl1Packetv2, Gl1Packetv3, LL1Packet, LL1Packetv1) don't override setHitFormat: the call runs OfflinePacketv1::setHitFormat"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/OfflinePacketv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'OfflinePacketv1::setIdentifier' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below OfflinePacketv1 (CaloPacket, CaloPacketv1, Gl1Packet, Gl1Packetv1, Gl1Packetv2, Gl1Packetv3, LL1Packet, LL1Packetv1) don't override setIdentifier: the call runs OfflinePacketv1::setIdentifier"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/ffarawobjects/OfflinePacketv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'OfflinePacketv1::setStatus' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below OfflinePacketv1 (CaloPacket, CaloPacketv1, Gl1Packet, Gl1Packetv1, Gl1Packetv2, Gl1Packetv3, LL1Packet, LL1Packetv1) don't override setStatus: the call runs OfflinePacketv1::setStatus"
+who = "rule (draft)"
+date = "2026-12-13"

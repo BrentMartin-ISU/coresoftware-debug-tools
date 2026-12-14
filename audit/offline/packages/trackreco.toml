@@ -1,0 +1,119 @@
+[[hit]]
+file = "offline/packages/trackreco/AssocInfoContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'AssocInfoContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from AssocInfoContainerv1: the call in its destruction runs AssocInfoContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHActsSiliconSeeding.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'z' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHActsTrkFitter.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'this_crossing' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHCASeeding.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to '_dphi' is used in the enclosing expression, the value is never actually read from '_dphi'"
+count = 2
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHCosmicSiliconPropagator.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'nClusters' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHGenFitTrkFitter.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dv2' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHGenFitTrkFitter.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'v' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHStreakFinder.cc"
+check = "clang-analyzer-security.FloatLoopCounter"
+message = "Variable 'ix' with floating point type 'float' should not be used as a loop counter"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a float loop counter (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHStreakFinder.cc"
+check = "clang-analyzer-security.FloatLoopCounter"
+message = "Variable 'iy' with floating point type 'float' should not be used as a loop counter"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a float loop counter (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHTruthClustering.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'gr' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackreco/PHTruthSiliconAssociation.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'newphi' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHPointerList.h"
+check = "clang-analyzer-core.NullDereference"
+message = "Array access (via field 'items') results in a null pointer dereference"
+count = 1
+verdict = "false-alarm"
+reason = "Loop at :88 needs nItems>0 with maxNItems==0; items are only added via append (:150-158) that grows, so nItems<=maxNItems always."
+who = "Claude (draft)"
+date = "2026-12-13"

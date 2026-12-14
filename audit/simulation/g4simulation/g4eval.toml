@@ -1,0 +1,89 @@
+[[hit]]
+file = "simulation/g4simulation/g4eval/SvtxEvaluator.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'clustereval' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/SvtxEvaluator.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'e' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/SvtxEvaluator.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'eta' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/SvtxEvaluator.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'phi' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/SvtxEvaluator.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'trackeval' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/SvtxTruthEval.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'gr' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/MomentumEvaluator.cc"
+check = "clang-analyzer-core.BitwiseShift"
+message = "Left shift by '4294967295' overflows the capacity of 'unsigned int'"
+count = 1
+verdict = "false-alarm"
+reason = "Max value comes only from base PHG4Hit::get_layer default (PHG4Hit.h:42); real hits override it, and the shift at :401 is guarded by get_layer()<32 at :399."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4eval/MomentumEvaluator.cc"
+check = "clang-analyzer-core.BitwiseShift"
+message = "Left shift by '4294967263' overflows the capacity of 'unsigned int'"
+count = 1
+verdict = "false-alarm"
+reason = "Path needs get_layer() to return >=32 at :399 yet negative at :405; it's a plain getter, same value, so (layer-32U) is in 0..31 given :403 (<64)."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHPointerList.h"
+check = "clang-analyzer-core.NullDereference"
+message = "Array access (via field 'items') results in a null pointer dereference"
+count = 1
+verdict = "false-alarm"
+reason = "Loop at :88 needs nItems>0 but items=nullptr only when maxNItems==0 (:79-85); invariant nItems<=maxNItems (ctor :61-63) makes that impossible."
+who = "Claude (draft)"
+date = "2026-12-13"

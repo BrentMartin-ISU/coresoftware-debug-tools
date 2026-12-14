@@ -1,0 +1,69 @@
+[[hit]]
+file = "simulation/g4simulation/g4tpc/PHG4TpcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'density' is used in the enclosing expression, the value is never actually read from 'density'"
+count = 3
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4tpc/PHG4TpcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'natoms' is used in the enclosing expression, the value is never actually read from 'natoms'"
+count = 5
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4tpc/PHG4TpcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'ncomponents' is used in the enclosing expression, the value is never actually read from 'ncomponents'"
+count = 4
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4tpc/PHG4TpcEndCapDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'starting_electronics' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4tpc/PHG4TpcPadPlaneReadout.cc"
+check = "clang-analyzer-security.FloatLoopCounter"
+message = "Variable 'i' with floating point type 'Double_t' should not be used as a loop counter"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a float loop counter (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4tpc/PHG4TpcEndCapDetector.cc"
+check = "clang-analyzer-cplusplus.NewDeleteLeaks"
+message = "Potential leak of memory pointed to by 'composite'"
+count = 1
+verdict = "false-alarm"
+reason = "new G4Material (:213) registers in Geant4's global G4Material table, which owns it; the pointer is intentionally dropped (:222-223)."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHPointerList.h"
+check = "clang-analyzer-core.NullDereference"
+message = "Array access (via field 'items') results in a null pointer dereference"
+count = 1
+verdict = "false-alarm"
+reason = "Copy-assign at PHPointerList.h:79-90 can only hit items==nullptr when maxNItems==0, so nItems==0 and the loop body is unreachable."
+who = "Claude (draft)"
+date = "2026-12-13"

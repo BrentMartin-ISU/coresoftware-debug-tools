@@ -1,0 +1,9 @@
+[[hit]]
+file = "offline/packages/jetbase/TowerJetInput.cc"
+check = "clang-analyzer-core.CallAndMessage"
+message = "Called C++ object pointer is null"
+count = 1
+verdict = "false-alarm"
+reason = "Path needs m_input==HCALOUT_TOWERINFO_SUB1 (:424) and also CEMC_TOWER_RETOWER (:469), and m_use_towerinfo false after being set true at :426; non-towerinfo branches check !towers."
+who = "Claude (draft)"
+date = "2026-12-13"

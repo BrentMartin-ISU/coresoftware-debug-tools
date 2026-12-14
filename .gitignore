@@ -1,0 +1,4 @@
+config.local.toml
+.venv/
+__pycache__/
+docs/sweep/

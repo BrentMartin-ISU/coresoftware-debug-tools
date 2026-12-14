@@ -1,0 +1,25 @@
+"""The CI workflow runs what a contributor runs, and carries nothing that reaches a private machine."""
+
+import re
+from pathlib import Path
+
+WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
+
+
+def test_ci_runs_lint_tests_scrub():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    for step in (
+        "ruff check",
+        "ruff format --check",
+        'pytest -q -m "not stack"',
+        "checks/scrub.py",
+        "--require-hashes",
+    ):
+        assert step in text, step
+    assert re.search(r"^on:\s*\n\s+push:", text, re.M) and "pull_request:" in text
+
+
+def test_ci_reaches_no_private_machine():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "cvmfs" not in text.lower()
+    assert not re.search(r"://[^\s/:]+:\d{2,5}", text)

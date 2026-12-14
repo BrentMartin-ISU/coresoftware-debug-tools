@@ -1,0 +1,11 @@
+# ruff for this repository's Python (tidy/, tests/): the pre-commit hooks and CI run it with this file.
+line-length = 120
+target-version = "py312"
+
+[lint]
+# F pyflakes (unused and undefined names), B bugbear (likely bugs), I import order, RUF059 unused unpacked variables
+select = ["F", "B", "I", "RUF059"]
+
+[lint.isort]
+# as dev-tools sorts them, so the lifted files stay identical; packaging (step 2) makes every module first-party
+known-first-party = ["settings", "stack", "compile_commands", "tidy", "audit"]

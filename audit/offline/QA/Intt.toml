@@ -1,0 +1,9 @@
+[[hit]]
+file = "offline/QA/Intt/InttMixupQA.cc"
+check = "clang-analyzer-core.uninitialized.Assign"
+message = "The expression is an uninitialized value. The computed value will also be garbage"
+count = 2
+verdict = "unsure"
+reason = "nhit_fx is zero-initialized (:318), so the claim is wrong; but fnum=get_packetid()-3001 (:330) is never range-checked before nhit_fx[fnum]++ (:353), out of bounds if the packet id is outside 3001-3008."
+who = "Claude (draft)"
+date = "2026-12-13"

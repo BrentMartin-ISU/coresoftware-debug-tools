@@ -1,0 +1,159 @@
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4BbcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'density' is used in the enclosing expression, the value is never actually read from 'density'"
+count = 2
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4BbcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'fractionmass' is used in the enclosing expression, the value is never actually read from 'fractionmass'"
+count = 9
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4BbcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'natoms' is used in the enclosing expression, the value is never actually read from 'natoms'"
+count = 4
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4BbcDetector.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'ncomponents' is used in the enclosing expression, the value is never actually read from 'ncomponents'"
+count = 2
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4BlockCellReco.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4BlockCellReco::SetDefaultParameters' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4BlockCellReco: the call in its construction runs PHG4BlockCellReco::SetDefaultParameters, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4CEmcTestBeamSubsystem.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'block_hits' is used in the enclosing expression, the value is never actually read from 'block_hits'"
+count = 2
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4ConeSubsystem.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'cone_hits' is used in the enclosing expression, the value is never actually read from 'cone_hits'"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4CylinderCellReco.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4CylinderCellReco::SetDefaultParameters' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4CylinderCellReco: the call in its construction runs PHG4CylinderCellReco::SetDefaultParameters, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4CylinderGeom_Spacalv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4CylinderGeom_Spacalv1::SetDefault' during construction bypasses virtual dispatch"
+count = 1
+verdict = "unsure"
+reason = "PHG4CylinderGeom_Spacalv2, PHG4CylinderGeom_Spacalv3 override SetDefault: the call in PHG4CylinderGeom_Spacalv1's construction never reaches them"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4CylinderGeom_Spacalv2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4CylinderGeom_Spacalv2::SetDefault' during construction bypasses virtual dispatch"
+count = 1
+verdict = "unsure"
+reason = "PHG4CylinderGeom_Spacalv3 override SetDefault: the call in PHG4CylinderGeom_Spacalv2's construction never reaches them"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4CylinderGeom_Spacalv3.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4CylinderGeom_Spacalv3::SetDefault' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4CylinderGeom_Spacalv3: the call in its construction runs PHG4CylinderGeom_Spacalv3::SetDefault, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4PSTOFDetector.cc"
+check = "clang-analyzer-cplusplus.NewDeleteLeaks"
+message = "Potential leak of memory pointed to by 'vol'"
+count = 1
+verdict = "false-alarm"
+reason = "G4PVPlacement (:97) registers itself with the mother logical volume and G4PhysicalVolumeStore, which owns it; standard Geant4 idiom."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4GDMLDetector.cc"
+check = "clang-analyzer-cplusplus.NewDeleteLeaks"
+message = "Potential leak of memory pointed to by 'gdml_phys'"
+count = 1
+verdict = "false-alarm"
+reason = "G4PVPlacement (:123-127) registers itself in Geant4's G4PhysicalVolumeStore and is owned by it; intentional Geant4 idiom."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4PSTOFDetector.cc"
+check = "clang-analyzer-cplusplus.NewDeleteLeaks"
+message = "Potential leak of memory pointed to by 'pstof_log_vol'"
+count = 1
+verdict = "false-alarm"
+reason = "G4LogicalVolume (:57) registers in G4LogicalVolumeStore, which owns it; the analyzer's nrows==0 path also skips the placement loop (:64)."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4Cell.cc"
+check = "clang-analyzer-optin.core.EnumCastOutOfRange"
+message = "The value '0' provided to the cast expression is not in the valid range of values for 'PROPERTY'"
+count = 1
+verdict = "false-alarm"
+reason = "PROPERTY (PHG4Cell.h:112-139) has no fixed underlying type; max enumerator UCHAR_MAX gives value range 0..255, so casting 0..254 (PHG4Cell.cc:15-17) is defined."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4detectors/PHG4HcalDetector.cc"
+check = "clang-analyzer-cplusplus.NewDeleteLeaks"
+message = "Potential leak of memory pointed to by 'box_logic'"
+count = 1
+verdict = "false-alarm"
+reason = "G4LogicalVolume registers itself in the G4LogicalVolumeStore and is owned by Geant4; box_logic is also passed to G4PVPlacement at :224."
+who = "Claude (draft)"
+date = "2026-12-13"

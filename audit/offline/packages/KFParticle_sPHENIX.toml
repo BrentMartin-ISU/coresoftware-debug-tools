@@ -1,0 +1,19 @@
+[[hit]]
+file = "offline/packages/KFParticle_sPHENIX/KFParticle_Container.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'KFParticle_Container::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from KFParticle_Container, so the destructor's Reset() is the class's own, as intended"
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/KFParticle_sPHENIX/KFParticle_candidateSelection.cc"
+check = "clang-analyzer-core.CallAndMessage"
+message = "Called C++ object pointer is null"
+count = 1
+verdict = "false-alarm"
+reason = "the null track comes only from a null map entry, which cannot happen: the map is filled with live pointers"
+who = "Claude (draft)"
+date = "2026-12-13"

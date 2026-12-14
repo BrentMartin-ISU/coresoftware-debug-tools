@@ -1,0 +1,7 @@
+# Copy to config.local.toml (git-ignored) and fill in what this machine needs. Every key is optional.
+
+# The sPHENIX release whose headers the analyzer reads (default ana.590).
+# SPHENIX_RELEASE = "ana.590"
+
+# A regular expression of private names (hosts, paths) that must never be committed; the scrub check reads it.
+# PRIVATE_PATTERNS = "example-private-host|another-name"

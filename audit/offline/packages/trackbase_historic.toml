@@ -1,0 +1,279 @@
+[[hit]]
+file = "offline/packages/trackbase_historic/PHG4ParticleSvtxMap_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4ParticleSvtxMap_v1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4ParticleSvtxMap_v1: the call in its destruction runs PHG4ParticleSvtxMap_v1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxAlignmentStateMap_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxAlignmentStateMap_v1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxAlignmentStateMap_v1: the call in its destruction runs SvtxAlignmentStateMap_v1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxPHG4ParticleMap_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxPHG4ParticleMap_v1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxPHG4ParticleMap_v1: the call in its destruction runs SvtxPHG4ParticleMap_v1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrackCaloClusterMap_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrackCaloClusterMap_v1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrackCaloClusterMap_v1: the call in its destruction runs SvtxTrackCaloClusterMap_v1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrackMap_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrackMap_v1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrackMap_v1: the call in its destruction runs SvtxTrackMap_v1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrackMap_v2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrackMap_v2::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrackMap_v2: the call in its destruction runs SvtxTrackMap_v2::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrackState_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrackState_v1::set_error' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrackState_v1: the call in its construction runs SvtxTrackState_v1::set_error, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrackState_v2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrackState_v2::set_error' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrackState_v2: the call in its construction runs SvtxTrackState_v2::set_error, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrackState_v3.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrackState_v3::set_error' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrackState_v3: the call in its construction runs SvtxTrackState_v3::set_error, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::clear_states' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override clear_states: the call runs SvtxTrack_v1::clear_states"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::clear_states' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override clear_states: the call runs SvtxTrack_v1::clear_states"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_cluster_e' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_cluster_e: the call runs SvtxTrack_v1::set_cal_cluster_e"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_cluster_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_cluster_id: the call runs SvtxTrack_v1::set_cal_cluster_id"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_cluster_key' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_cluster_key: the call runs SvtxTrack_v1::set_cal_cluster_key"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_deta' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_deta: the call runs SvtxTrack_v1::set_cal_deta"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_dphi' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_dphi: the call runs SvtxTrack_v1::set_cal_dphi"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_energy_3x3' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_energy_3x3: the call runs SvtxTrack_v1::set_cal_energy_3x3"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v1::set_cal_energy_5x5' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v1 (SvtxTrack_FastSim, SvtxTrack_FastSim_v1) don't override set_cal_energy_5x5: the call runs SvtxTrack_v1::set_cal_energy_5x5"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v2::clear_states' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v2 (SvtxTrack_FastSim_v2) don't override clear_states: the call runs SvtxTrack_v2::clear_states"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v2::set_acts_covariance' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v2 (SvtxTrack_FastSim_v2) don't override set_acts_covariance: the call runs SvtxTrack_v2::set_acts_covariance"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v3.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v3::clear_states' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v3 (SvtxTrack_FastSim_v3) don't override clear_states: the call runs SvtxTrack_v3::clear_states"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v3.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v3::set_acts_covariance' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below SvtxTrack_v3 (SvtxTrack_FastSim_v3) don't override set_acts_covariance: the call runs SvtxTrack_v3::set_acts_covariance"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v4.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v4::clear_states' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrack_v4: the call in its construction runs SvtxTrack_v4::clear_states, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v4.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v4::clear_states' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrack_v4: the call in its destruction runs SvtxTrack_v4::clear_states, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v5.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v5::clear_states' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrack_v5: the call in its construction runs SvtxTrack_v5::clear_states, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v5.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v5::clear_states' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrack_v5: the call in its destruction runs SvtxTrack_v5::clear_states, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/SvtxTrack_v5.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SvtxTrack_v5::set_ndf' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SvtxTrack_v5: the call in its construction runs SvtxTrack_v5::set_ndf, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase_historic/TrackSeedContainer_v1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TrackSeedContainer_v1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TrackSeedContainer_v1: the call in its destruction runs TrackSeedContainer_v1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

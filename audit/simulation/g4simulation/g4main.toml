@@ -1,0 +1,119 @@
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4HitEval.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4HitEval::CopyFrom' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4HitEval: the call in its construction runs PHG4HitEval::CopyFrom, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'a' is used in the enclosing expression, the value is never actually read from 'a'"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'density' is used in the enclosing expression, the value is never actually read from 'density'"
+count = 26
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'fractionmass' is used in the enclosing expression, the value is never actually read from 'fractionmass'"
+count = 14
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'natoms' is used in the enclosing expression, the value is never actually read from 'natoms'"
+count = 17
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'ncomponents' is used in the enclosing expression, the value is never actually read from 'ncomponents'"
+count = 30
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'z' is used in the enclosing expression, the value is never actually read from 'z'"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4TruthInfoContainer.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4TruthInfoContainer::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4TruthInfoContainer: the call in its destruction runs PHG4TruthInfoContainer::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4VtxPointv2.h"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHG4VtxPointv2::set_process' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHG4VtxPointv2: the call in its construction runs PHG4VtxPointv2::set_process, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Hit.cc"
+check = "clang-analyzer-optin.core.EnumCastOutOfRange"
+message = "The value '0' provided to the cast expression is not in the valid range of values for 'PROPERTY'"
+count = 1
+verdict = "false-alarm"
+reason = "Unscoped non-fixed enum whose largest enumerator is prop_MAX_NUMBER=255 (PHG4Hit.h:177), so the value range is 0..255 and ic (0..254) at PHG4Hit.cc:26-28 is valid."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/PHG4Reco.cc"
+check = "clang-analyzer-cplusplus.NewDeleteLeaks"
+message = "Potential leak of memory pointed to by 'theScintillationProcess'"
+count = 1
+verdict = "false-alarm"
+reason = "G4Scintillation registers in G4ProcessTable on construction and is owned by Geant4; also handed to pmanager->AddProcess at PHG4Reco.cc:542. Created once at init."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4main/EicEventHeader.cc"
+check = "clang-analyzer-optin.core.EnumCastOutOfRange"
+message = "The value '0' provided to the cast expression is not in the valid range of values for 'PROPERTY'"
+count = 1
+verdict = "false-alarm"
+reason = "PROPERTY (EicEventHeader.h:47) is an unscoped enum without a fixed type, so 0 lies inside the bit-width value range (highest enumerator not read)."
+who = "Claude (draft)"
+date = "2026-12-13"

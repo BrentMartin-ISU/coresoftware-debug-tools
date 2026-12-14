@@ -1,0 +1,149 @@
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::addTower' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override addTower: the call runs RawClusterv1::addTower"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::set_energy' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override set_energy: the call runs RawClusterv1::set_energy"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::set_id' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override set_id: the call runs RawClusterv1::set_id"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::set_phi' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override set_phi: the call runs RawClusterv1::set_phi"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::set_property' during construction bypasses virtual dispatch"
+count = 3
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override set_property: the call runs RawClusterv1::set_property"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::set_r' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override set_r: the call runs RawClusterv1::set_r"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawClusterv1::set_z' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawClusterv1 (PhotonClusterv1) don't override set_z: the call runs RawClusterv1::set_z"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerGeomContainer_Cylinderv1.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'min_deta' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerGeomContainer_Cylinderv1.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'min_dphi' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerGeomContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawTowerGeomContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "unsure"
+reason = "RawTowerGeomContainer_Cylinderv1 override Reset: the call in RawTowerGeomContainerv1's destruction never reaches them"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawTowerv1::add_ecell' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawTowerv1 (RawTowerv2) don't override add_ecell: the call runs RawTowerv1::add_ecell"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawTowerv1::add_eshower' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below RawTowerv1 (RawTowerv2) don't override add_eshower: the call runs RawTowerv1::add_eshower"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerv2.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'RawTowerv2::set_property' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from RawTowerv2: the call in its construction runs RawTowerv2::set_property, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerv2.cc"
+check = "clang-analyzer-optin.core.EnumCastOutOfRange"
+message = "The value '3' provided to the cast expression is not in the valid range of values for 'PROPERTY'"
+count = 1
+verdict = "false-alarm"
+reason = "Unscoped enum with no fixed type; its enumerators go up to prop_MAX_NUMBER=255 (RawTower.h:167-176), so 0..254 casts are in range; the checker only sees the enumerator gaps."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloBase/RawTowerv2.cc"
+check = "clang-analyzer-optin.core.EnumCastOutOfRange"
+message = "The value '0' provided to the cast expression is not in the valid range of values for 'PROPERTY'"
+count = 1
+verdict = "false-alarm"
+reason = "PROPERTY (RawTower.h:167) is an unscoped enum with no fixed type, enumerators up to 255, so its value range is 0..255 and casting 0 is defined."
+who = "Claude (draft)"
+date = "2026-12-13"

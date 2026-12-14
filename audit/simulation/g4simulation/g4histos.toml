@@ -1,0 +1,9 @@
+[[hit]]
+file = "simulation/g4simulation/g4histos/G4CellNtuple.cc"
+check = "clang-analyzer-core.CallAndMessage"
+message = "Called C++ object pointer is null"
+count = 2
+verdict = "real"
+reason = "cellgeom = GetLayerCellGeom(layer) (:90) returns nullptr for a layer missing from the container (PHG4TpcCylinderGeomContainer.cc:58-59); :97 derefs it unchecked."
+who = "Claude (draft)"
+date = "2026-12-13"

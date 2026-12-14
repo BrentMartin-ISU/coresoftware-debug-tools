@@ -1,0 +1,19 @@
+[[hit]]
+file = "simulation/g4simulation/g4gdml/PHG4GDMLWriteSolids.cc"
+check = "clang-analyzer-core.CallAndMessage"
+message = "Called C++ object pointer is null"
+count = 3
+verdict = "false-alarm"
+reason = "Only caller PHG4GDMLWriteSolids.cc:1026-1028 passes booleanPtr from an if-initialized dynamic_cast, so it is non-null inside the if."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "simulation/g4simulation/g4gdml/PHG4GDMLWriteStructure.cc"
+check = "clang-analyzer-core.CallAndMessage"
+message = "Called C++ object pointer is null"
+count = 1
+verdict = "false-alarm"
+reason = "solidPtr comes from volumePtr->GetSolid() (:454); a G4LogicalVolume always holds a solid, so null needs an invalid volume tree."
+who = "Claude (draft)"
+date = "2026-12-13"

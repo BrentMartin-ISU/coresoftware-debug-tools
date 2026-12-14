@@ -1,0 +1,22 @@
+# Commit hooks: `pre-commit install` once (from the side you commit on: Windows or Linux). pre-commit builds its own
+# Python environment per hook, so the same file works on both. CI runs the same checks.
+repos:
+  - repo: local
+    hooks:
+      - id: scrub
+        name: scrub (no private names, no run output; the repository is public)
+        entry: python checks/scrub.py
+        language: python
+        types: [file]
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check --force-exclude
+        language: python
+        additional_dependencies: ["ruff==0.17.7"]
+        types: [python]
+      - id: ruff-format
+        name: ruff format (rewrites the files; add them again)
+        entry: ruff format --force-exclude
+        language: python
+        additional_dependencies: ["ruff==0.17.7"]
+        types: [python]

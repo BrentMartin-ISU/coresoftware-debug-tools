@@ -1,0 +1,39 @@
+[[hit]]
+file = "offline/framework/fun4allraw/Fun4AllPrdfInputManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Fun4AllPrdfInputManager::fileclose' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Fun4AllPrdfInputManager: the call in its destruction runs Fun4AllPrdfInputManager::fileclose, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/fun4allraw/Fun4AllStreamingInputManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Fun4AllStreamingInputManager::fileclose' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Fun4AllStreamingInputManager: the call in its destruction runs Fun4AllStreamingInputManager::fileclose, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/fun4allraw/Fun4AllTriggeredInputManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Fun4AllTriggeredInputManager::fileclose' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Fun4AllTriggeredInputManager: the call in its destruction runs Fun4AllTriggeredInputManager::fileclose, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/fun4allraw/SingleGl1PoolInput.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'SingleGl1PoolInput::CleanupUsedPackets' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from SingleGl1PoolInput: the call in its destruction runs SingleGl1PoolInput::CleanupUsedPackets, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

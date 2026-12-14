@@ -1,0 +1,29 @@
+[[hit]]
+file = "generators/phhepmc/Fun4AllHepMCInputManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Fun4AllHepMCInputManager::fileclose' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "classes below Fun4AllHepMCInputManager (Fun4AllHepMCPileupInputManager) don't override fileclose: the call runs Fun4AllHepMCInputManager::fileclose"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "generators/phhepmc/Fun4AllOscarInputManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Fun4AllOscarInputManager::fileclose' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Fun4AllOscarInputManager: the call in its destruction runs Fun4AllOscarInputManager::fileclose, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "generators/phhepmc/PHHepMCGenEventMap.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHHepMCGenEventMap::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHHepMCGenEventMap: the call in its destruction runs PHHepMCGenEventMap::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

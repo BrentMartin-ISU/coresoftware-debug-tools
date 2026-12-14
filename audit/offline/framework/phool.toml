@@ -1,0 +1,39 @@
+[[hit]]
+file = "offline/framework/phool/PHNodeIOManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHNodeIOManager::closeFile' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHNodeIOManager: the call in its construction runs PHNodeIOManager::closeFile, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHNodeIOManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHNodeIOManager::closeFile' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHNodeIOManager: the call in its destruction runs PHNodeIOManager::closeFile, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHTimeStamp.cc"
+check = "clang-analyzer-security.insecureAPI.strcpy"
+message = "Call to function 'strcpy' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcpy'. CWE-119"
+count = 1
+verdict = "false-alarm"
+reason = "PHTimeStamp.cc:170-179: tokens come from timeString (<=24 chars, NUL at :171) and line is new char[25], so strcpy/strcat of its pieces fit."
+who = "Claude (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHTimeStamp.cc"
+check = "clang-analyzer-security.insecureAPI.strcpy"
+message = "Call to function 'strcat' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcat'. CWE-119"
+count = 2
+verdict = "false-alarm"
+reason = "PHTimeStamp.cc:169-186: source is ctime truncated to 24 chars (:172); output is at most 24 chars plus NUL, which fits line[25] (:173)."
+who = "Claude (draft)"
+date = "2026-12-13"

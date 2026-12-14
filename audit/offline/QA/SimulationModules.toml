@@ -1,0 +1,19 @@
+[[hit]]
+file = "offline/QA/SimulationModules/QAG4SimulationVertex.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'found_id' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/QA/SimulationModules/QAG4SimulationVertex.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'gntracks' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"

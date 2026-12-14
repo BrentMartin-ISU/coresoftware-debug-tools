@@ -1,0 +1,9 @@
+[[hit]]
+file = "offline/packages/trigger/TriggerPrimitiveContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TriggerPrimitiveContainerv1::add_primitive' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TriggerPrimitiveContainerv1: the call in its construction runs TriggerPrimitiveContainerv1::add_primitive, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

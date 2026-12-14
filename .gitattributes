@@ -1,0 +1,2 @@
+# LF everywhere, whatever the machine's core.autocrlf: the tools run on Linux and compare bytes
+* text=auto eol=lf

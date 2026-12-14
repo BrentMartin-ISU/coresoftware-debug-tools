@@ -1,0 +1,28 @@
+# The checks that need no sPHENIX stack, on every push and pull request. Tests marked `stack` run where the stack is.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install the pinned tools
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: scrub (no private names, no run output)
+        run: git ls-files -z | xargs -0 python checks/scrub.py
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format
+        run: ruff format --check .
+      - name: tests
+        run: python -m pytest -q -m "not stack"

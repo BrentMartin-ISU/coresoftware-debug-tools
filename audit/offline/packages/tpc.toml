@@ -1,0 +1,59 @@
+[[hit]]
+file = "offline/packages/tpc/TpcDistortionCorrection.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dphi' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpc/TpcDistortionCorrection.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dr' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpc/TpcDistortionCorrection.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dz' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpc/TpcDistortionCorrection.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'phi_new' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpc/TpcDistortionCorrection.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'r_new' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpc/TpcDistortionCorrection.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'z_new' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"

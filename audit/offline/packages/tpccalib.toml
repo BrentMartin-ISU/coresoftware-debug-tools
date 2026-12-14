@@ -1,0 +1,29 @@
+[[hit]]
+file = "offline/packages/tpccalib/TpcDirectLaserReconstruction.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Although the value stored to 'GEM_Mod_ID' is used in the enclosing expression, the value is never actually read from 'GEM_Mod_ID'"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpccalib/TpcLaminationFitting.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'meanB' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phool/PHPointerList.h"
+check = "clang-analyzer-core.NullDereference"
+message = "Array access (via field 'items') results in a null pointer dereference"
+count = 1
+verdict = "false-alarm"
+reason = "PHPointerList.h:79-87 nulls items only when l.maxNItems==0, but then nItems==0 (nItems<=maxNItems), so the :88 loop never runs."
+who = "Claude (draft)"
+date = "2026-12-13"

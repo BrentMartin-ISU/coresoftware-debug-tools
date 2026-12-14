@@ -1,0 +1,19 @@
+[[hit]]
+file = "offline/framework/phoolraw/PHRawOManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHRawOManager::closeFile' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHRawOManager: the call in its construction runs PHRawOManager::closeFile, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/framework/phoolraw/PHRawOManager.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'PHRawOManager::closeFile' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from PHRawOManager: the call in its destruction runs PHRawOManager::closeFile, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

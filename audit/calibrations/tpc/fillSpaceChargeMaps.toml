@@ -1,0 +1,9 @@
+[[hit]]
+file = "calibrations/tpc/fillSpaceChargeMaps/Shifter.cc"
+check = "clang-analyzer-cplusplus.StringChecker"
+message = "The parameter must not be null"
+count = 1
+verdict = "real"
+reason = "Shifter.cc:42 builds std::string(getenv(\"CALIBRATIONROOT\")) unchecked; if the env var is unset and correctionfilename is non-empty (:38), std::string(nullptr) is UB."
+who = "Claude (draft)"
+date = "2026-12-13"

@@ -1,0 +1,189 @@
+[[hit]]
+file = "offline/packages/tpctrackreco/TpcCrossingDecisionContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TpcCrossingDecisionContainerv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TpcCrossingDecisionContainerv1: the call in its construction runs TpcCrossingDecisionContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/TpcCrossingDecisionContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TpcCrossingDecisionContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TpcCrossingDecisionContainerv1: the call in its destruction runs TpcCrossingDecisionContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/TpcCrossingDecisionv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TpcCrossingDecisionv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TpcCrossingDecisionv1: the call in its construction runs TpcCrossingDecisionv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_AssembledTrackContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_AssembledTrackContainerv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_AssembledTrackContainerv1: the call in its construction runs Tpc_AssembledTrackContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_AssembledTrackContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_AssembledTrackContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_AssembledTrackContainerv1: the call in its destruction runs Tpc_AssembledTrackContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_AssembledTrackv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_AssembledTrackv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_AssembledTrackv1: the call in its construction runs Tpc_AssembledTrackv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_ModuleTrackContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_ModuleTrackContainerv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_ModuleTrackContainerv1: the call in its construction runs Tpc_ModuleTrackContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_ModuleTrackContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_ModuleTrackContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_ModuleTrackContainerv1: the call in its destruction runs Tpc_ModuleTrackContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_ModuleTrackv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_ModuleTrackv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_ModuleTrackv1: the call in its construction runs Tpc_ModuleTrackv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyClusterContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyClusterContainerv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyClusterContainerv1: the call in its construction runs Tpc_PolyClusterContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyClusterContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyClusterContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyClusterContainerv1: the call in its destruction runs Tpc_PolyClusterContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyClusterv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyClusterv1: the call in its construction runs Tpc_PolyClusterv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackContainerv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackContainerv1: the call in its construction runs Tpc_PolyTrackContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackContainerv1: the call in its destruction runs Tpc_PolyTrackContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackVertexContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackVertexContainerv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackVertexContainerv1: the call in its construction runs Tpc_PolyTrackVertexContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackVertexContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackVertexContainerv1::Reset' during destruction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackVertexContainerv1: the call in its destruction runs Tpc_PolyTrackVertexContainerv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackVertexContainerv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackVertexContainerv1::clear_collision_vertices' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackVertexContainerv1: the call in its construction runs Tpc_PolyTrackVertexContainerv1::clear_collision_vertices, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackVertexv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackVertexv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackVertexv1: the call in its construction runs Tpc_PolyTrackVertexv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/tpctrackreco/Tpc_PolyTrackv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'Tpc_PolyTrackv1::Reset' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from Tpc_PolyTrackv1: the call in its construction runs Tpc_PolyTrackv1::Reset, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

@@ -1,0 +1,49 @@
+[[hit]]
+file = "offline/packages/trackbase/ClusterErrorPara.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'phierror' is never read"
+count = 2
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase/TrackFitUtils.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dca' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase/TrackFitUtils.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'z' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase/TrkrClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TrkrClusterv1::setError' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TrkrClusterv1: the call in its construction runs TrkrClusterv1::setError, as intended"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/trackbase/TrkrClusterv1.cc"
+check = "clang-analyzer-optin.cplusplus.VirtualCall"
+message = "Call to virtual method 'TrkrClusterv1::setSize' during construction bypasses virtual dispatch"
+count = 1
+verdict = "false-alarm"
+reason = "no class derives from TrkrClusterv1: the call in its construction runs TrkrClusterv1::setSize, as intended"
+who = "rule (draft)"
+date = "2026-12-13"

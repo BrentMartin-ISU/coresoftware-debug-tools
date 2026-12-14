@@ -1,0 +1,69 @@
+[[hit]]
+file = "offline/packages/CaloReco/BEmcCluster.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dx' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloReco/BEmcCluster.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'dy' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloReco/CaloRecoUtility.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'zC' during its initialization is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloReco/CaloWaveformFitting.cc"
+check = "clang-analyzer-security.FloatLoopCounter"
+message = "Variable 'i' with floating point type 'float' should not be used as a loop counter"
+count = 2
+verdict = "false-alarm"
+reason = "not a bug: a float loop counter (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloReco/DeadHotMapLoader.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'etabins' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloReco/DeadHotMapLoader.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'phibins' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/CaloReco/RawClusterBuilderTemplate.cc"
+check = "clang-analyzer-core.CallAndMessage"
+message = "Called C++ object pointer is null"
+count = 1
+verdict = "false-alarm"
+reason = "towers is set and null-checked with early return at :356-366 under m_UseTowerInfo<1; :490 uses the same condition, and nothing in between changes the field."
+who = "Claude (draft)"
+date = "2026-12-13"

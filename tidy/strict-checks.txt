@@ -1,0 +1,22 @@
+# Stricter clang-tidy checks, on top of the repo's .clang-tidy. REPORT ONLY: the pre-push hook prints their hits
+# on the lines a branch changes and never refuses a push for them. One exact check name per line (no wildcards or -name: they
+# are ignored); text after "#" is ignored.
+# Left out on purpose (they clash with sPHENIX/ROOT idioms): unchecked v[i] access, std::endl, short names like px,
+# if (ptr), C arrays (TTree branches), include-cleaner (noisy on ROOT headers), magic numbers, style-only modernize.
+
+# bugs and memory
+cppcoreguidelines-owning-memory               # a new with no owner type: the GlobalVertexReco leak pattern
+cppcoreguidelines-init-variables              # locals declared without a value
+bugprone-narrowing-conversions                # silent double->float, float->int truncation
+cppcoreguidelines-special-member-functions    # destructor without copy/move rules (rule of 5)
+cppcoreguidelines-pro-type-member-init        # members left uninitialised by a constructor
+modernize-use-integer-sign-comparison         # signed/unsigned comparisons
+performance-use-std-move                      # a copy where a move was meant
+cppcoreguidelines-avoid-const-or-ref-data-members  # const/reference members break assignment
+bugprone-derived-method-shadowing-base-method # a derived method hiding a base one by accident
+
+# quality
+misc-const-correctness                        # locals that could be const
+modernize-avoid-c-style-cast                  # C casts hide what kind of conversion happens
+readability-function-cognitive-complexity     # functions too tangled to follow (default threshold 25)
+bugprone-easily-swappable-parameters          # adjacent same-type parameters that are easy to swap

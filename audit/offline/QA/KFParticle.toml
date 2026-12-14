@@ -1,0 +1,9 @@
+[[hit]]
+file = "offline/QA/KFParticle/QAKFParticle.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'lower' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"

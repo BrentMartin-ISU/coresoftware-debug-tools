@@ -1,0 +1,69 @@
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'c' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'px' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'py' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'pz' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'x' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'y' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"
+
+[[hit]]
+file = "offline/packages/TPCHitTrackDisplay/TPCHitTrackDisplay.cc"
+check = "clang-analyzer-deadcode.DeadStores"
+message = "Value stored to 'z' is never read"
+count = 1
+verdict = "false-alarm"
+reason = "not a bug: a value stored and never read (style)"
+who = "rule (draft)"
+date = "2026-12-13"

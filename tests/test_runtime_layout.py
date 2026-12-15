@@ -159,3 +159,51 @@ def test_differing_headers_under_a_hidden_ancestor(tmp_path):
     release.mkdir(parents=True)
     packages = ["offline/packages/base", "offline/packages/user"]
     assert layout.differing_headers(checkout, ["offline/packages/user"], packages, release) == ["base/N.h"]
+
+
+def test_module_classes(tmp_path):
+    # the macro reports the module's C++ class; the class name maps back to the package that defines it.
+    # a module may inherit SubsysReco indirectly, so follow bases through checked headers.
+    # forward declarations are not definitions; library-only classes (not reaching SubsysReco) are ignored.
+    _package(
+        tmp_path,
+        "offline/packages/trackbase",
+        "",
+        {
+            "TrkrDefs.h": "class TrkrDefs {\n};\n",
+            "ActsFwd.h": "class ActsGeometry;\nclass PHCASeeding;\n",
+        },
+    )
+    _package(
+        tmp_path,
+        "offline/packages/trackreco",
+        "",
+        {
+            "PHTrackSeeding.h": "class PHTrackSeeding : public SubsysReco {\n};\n",
+            "PHInitVertexing.h": "class PHInitVertexing : public SubsysReco {\n};\n",
+            "PHCASeeding.h": "class PHCASeeding : public PHTrackSeeding {\n};\n",
+            "PHTruthVertexing.h": "class PHTruthVertexing final : public PHInitVertexing {\n};\n",
+            "PHSimpleVertexFinder.h": "class PHSimpleVertexFinder : public SubsysReco {\n};\n",
+            "Helper.h": "class Helper {\n};\n",
+        },
+    )
+    _package(
+        tmp_path,
+        "offline/packages/KFParticle_sPHENIX",
+        "",
+        {"KFParticle_sPHENIX.h": "template<int N>\nclass KFParticle_sPHENIX : public SubsysReco {\n};\n"},
+    )
+    found = layout.module_classes(
+        tmp_path,
+        ["offline/packages/trackbase", "offline/packages/trackreco", "offline/packages/KFParticle_sPHENIX"],
+    )
+    assert found["PHSimpleVertexFinder"] == "offline/packages/trackreco"
+    assert found["PHCASeeding"] == "offline/packages/trackreco"
+    assert found["PHTruthVertexing"] == "offline/packages/trackreco"
+    assert found["PHTrackSeeding"] == "offline/packages/trackreco"
+    # forward declarations must not steal ownership / count as definitions
+    assert "ActsGeometry" not in found
+    # library-only / non-SubsysReco classes must not make a package look module-owned
+    assert "TrkrDefs" not in found
+    assert "Helper" not in found
+    assert "KFParticle_sPHENIX" not in found

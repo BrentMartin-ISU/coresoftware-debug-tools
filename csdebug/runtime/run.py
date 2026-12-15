@@ -8,27 +8,31 @@ first on the library and include paths, UBSan logging to out/<checkout>/runtime/
 MACRO ARGS become the macro's arguments, joined with commas: `-- 100` runs Fun4All_HF.C(100); a string needs its
 C++ quotes: `-- 100 '"my.list"'`.
 
-This first version (milestone 1) prints counts, the canary and where each library came from; the report by package
-and module comes next. Exit 0: the run finished, the canary reported and every listed library was ours; 1: it ran
-but something above failed; 2: it could not run.
+Prints the run folder, grouped runtime findings (by package/module), quieted noise counts, each package's status, and
+the MIXED/canary/exit reason. Exit 0: the run finished, the canary reported and every listed library was ours; 1: it
+ran but something above failed; 2: it could not run.
 """
 
 import argparse
 import contextlib
 import fcntl
+import json
 import os
 import platform
 import re
 import subprocess
 import sys
+import time
 import tomllib
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
 from csdebug import settings, stack
 from csdebug.clang_tidy import check_checkout
-from csdebug.runtime import build, layout, setup
+from csdebug.finding import to_json
+from csdebug.runtime import build, layout, report, setup
 from csdebug.sweep import packages as all_packages
 
 LOG_CAP = 1 << 30  # bytes of UBSan logs read; past it the summary says so
@@ -52,6 +56,16 @@ def loaded_libs(stdout: str) -> list[str] | None:
     return libs or None
 
 
+def ran_modules(stdout: str) -> dict[str, str] | None:
+    """Module name -> C++ class, from CSDEBUG_RAN lines (only modules with time > 0); None when none were printed."""
+    ran: dict[str, str] = {}
+    for line in stdout.splitlines():
+        if line.startswith("CSDEBUG_RAN "):
+            _, module, cls = line.split(None, 2)
+            ran[module] = cls
+    return ran or None
+
+
 def where_loaded(name: str, libs: list[str], install: Path) -> str:
     """Where library `name` (libtrack_reco) was loaded from: "ours", "release (<folder>)" or "not loaded"."""
     found = [lib for lib in libs if Path(lib).name.startswith(name + ".so")]
@@ -64,48 +78,106 @@ def where_loaded(name: str, libs: list[str], install: Path) -> str:
     return f"release ({Path(theirs[0]).parent})" if theirs else "not loaded"
 
 
-def first_summary(
-    ubsan: list[str],
-    stdout: str,
-    libraries: dict[str, list[str]],
+def header_hits(rows: list[report.Row], checked: list[str], roots: report.Roots) -> dict[str, str]:
+    """For each unchecked package a row landed in, the checked package whose frame it was reached through."""
+    hits: dict[str, str] = {}
+    checked_set = set(checked)
+    for row in rows:
+        owner = row.package
+        if owner is None or owner in checked_set:
+            continue
+        for note in row.finding.evidence[0][1:]:
+            via = report.package_of(note.path, roots)
+            if via in checked_set:
+                hits.setdefault(owner, via)
+                break
+    return hits
+
+
+def statuses(
+    packages: list[str],
+    libs: list[str] | None,
+    ran: dict[str, str] | None,
     install: Path,
+    libraries: dict[str, list[str]],
+    classes: dict[str, str],
+    reached: dict[str, str],
+) -> dict[str, str]:
+    """Per package: checked, checked (ran: unknown), loaded but never ran, headers only, release copy, or unknown."""
+    result: dict[str, str] = {}
+    ran_classes = set((ran or {}).values())
+    for package in packages:
+        if package in reached:
+            result[package] = f"headers only, via {reached[package]}"
+            continue
+        names = libraries.get(package, [])
+        if libs is None:
+            result[package] = "unknown (no CSDEBUG_LIB lines: the macro ended early or lacks its csdebug block)"
+            continue
+        if not names:
+            result[package] = "unknown (no libraries found in its Makefile.am)"
+            continue
+        places = [where_loaded(name, libs, install) for name in names]
+        bad = next((place for place in places if place != "ours"), None)
+        if bad is not None:
+            result[package] = "not loaded" if bad == "not loaded" else "release copy loaded"
+            continue
+        if ran is None:
+            result[package] = "checked (ran: unknown)"
+        elif any(cls for cls, owner in classes.items() if owner == package and cls in ran_classes):
+            result[package] = "checked"
+        elif not any(owner == package for owner in classes.values()):
+            result[package] = "checked"  # library-only: no SubsysReco module to run
+        else:
+            result[package] = "loaded but never ran"
+    return result
+
+
+def summary(
+    rows: list[report.Row],
+    package_statuses: dict[str, str],
     mixed: list[str],
+    canary_ok: bool,
     returncode: int,
-) -> tuple[list[str], int]:
-    """Milestone 1's summary lines and exit code, from the UBSan logs' text and the macro's output."""
-    lines = []
+    quieted: Counter[str] | None = None,
+    capped: bool = False,
+) -> list[str]:
+    """The run summary: mixed headers, rows grouped by package, quieted counts, statuses, and the exit reason."""
+    lines: list[str] = []
     if mixed:
         more = " ..." if len(mixed) > 10 else ""
         lines.append(f"MIXED: {len(mixed)} headers differ from the release: {', '.join(mixed[:10])}{more}")
-    errors = sum(text.count("runtime error:") for text in ubsan)
-    asserts = sum(text.count("runtime error: libstdc++ assertion") for text in ubsan)
-    canary = any(CANARY_REPORT.search(text) for text in ubsan)
-    lines.append(f"{errors} runtime errors (the canary's included) in {len(ubsan)} log files")
+    errors = sum(row.count for row in rows)
+    asserts = sum(row.count for row in rows if row.finding.check == "assert")
+    if rows:
+        by_package: dict[str | None, list[report.Row]] = {}
+        for row in rows:
+            by_package.setdefault(row.package, []).append(row)
+        for package, group in by_package.items():
+            label = package or "outside checked packages"
+            lines.append(f"{label}:")
+            for row in group:
+                modules = f"  [{', '.join(row.modules)}]" if row.modules else ""
+                suspect = "  (suspect: mixed headers)" if row.suspect else ""
+                count = f"  x{row.count}" if row.count != 1 else ""
+                lines.append(f"  {row.finding.file}:{row.finding.line}: {row.finding.message}{modules}{count}{suspect}")
+    lines.append(f"{errors} runtime errors in {len(rows)} findings")
     if asserts:
         lines.append(f"  {asserts} of them libstdc++ assertions (container bounds; one per call site)")
+    if quieted:
+        lines.append("quieted: " + ", ".join(f"{name}: {n}" for name, n in sorted(quieted.items())))
     lines.append(
-        "canary: reported (the checks were active)" if canary else "canary: MISSING: the checks were not active"
+        "canary: reported (the checks were active)" if canary_ok else "canary: MISSING: the checks were not active"
     )
-    bad = not canary
-    libs = loaded_libs(stdout)
-    for package, names in libraries.items():
-        if libs is None:
-            lines.append(f"{package}: unknown (no CSDEBUG_LIB lines: the macro ended early or lacks its csdebug block)")
-            bad = True
-            continue
-        if not names:
-            lines.append(f"{package}: unknown (no libraries found in its Makefile.am)")
-            bad = True
-            continue
-        places = [(name, where_loaded(name, libs, install)) for name in names]
-        lines.append(f"{package}: " + ", ".join(f"{name} {place}" for name, place in places))
-        bad = bad or any(place != "ours" for _, place in places)
+    for package, status in package_statuses.items():
+        lines.append(f"{package}: {status}")
     if returncode < 0:
-        mismatch = "; possibly a header mismatch (MIXED above)" if mixed else ""
-        lines.append(f"the macro was killed by signal {-returncode}{mismatch}")
+        lines.append(f"crash (signal {-returncode}){': possibly a header mismatch' if mixed else ''}")
     elif returncode > 0:
         lines.append(f"the macro ended with exit code {returncode}")
-    return lines, 1 if bad or returncode != 0 else 0
+    if capped:
+        lines.append(f"logs past {LOG_CAP >> 20} MiB were not read")
+    return lines
 
 
 def _read_logs(run_dir: Path) -> tuple[list[str], bool]:
@@ -185,6 +257,7 @@ def main(argv: list[str]) -> int:
             return 2
         run_dir = folder.parent / "runs" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         call = f"{chain.macro}({', '.join(args.macro_args)})"
+        started = time.monotonic()
         try:
             run_dir.mkdir(parents=True)
             print(f"runtime: running {call} in {run_dir}", flush=True)
@@ -206,14 +279,41 @@ def main(argv: list[str]) -> int:
         except OSError as e:  # a full disk, no access, no root.exe: it could not run
             print(f"runtime: {e}", file=sys.stderr)
             return 2
+        reports: list[report.Report] = []
+        for text in ubsan:
+            reports.extend(report.parse_ubsan(text))
+        kept, quieted = report.quiet(reports)
+        roots = report.Roots(str(checkout.resolve()), packages, layout.header_owners(checkout, packages))
+        rows = report.group(kept, roots, set(packages) if mixed else set())
+        suspect = set(packages) if mixed else set()
+        rows = [report.Row(r.finding, r.package, r.count, r.modules, r.package in suspect) for r in rows]
+        classes = layout.module_classes(checkout, packages)
+        reached = header_hits(rows, packages, roots)
         libraries = {p: layout.libraries(checkout, p) for p in packages}
-        lines, code = first_summary(ubsan, stdout, libraries, folder / "install", mixed, returncode)
+        package_statuses = statuses(
+            packages, loaded_libs(stdout), ran_modules(stdout), folder / "install", libraries, classes, reached
+        )
+        canary_ok = any(CANARY_REPORT.search(text) for text in ubsan)
+        lines = summary(rows, package_statuses, mixed, canary_ok, returncode, quieted=quieted, capped=capped)
+        payload = to_json([row.finding for row in rows])
+        payload["run"] = {
+            "statuses": package_statuses,
+            "mixed": mixed,
+            "canary": canary_ok,
+            "returncode": returncode,
+            "seconds": round(time.monotonic() - started, 3),
+            "rows": [{"count": row.count, "modules": list(row.modules), "suspect": row.suspect} for row in rows],
+        }
         print(f"runtime: {run_dir}")
         for line in lines:
             print(f"  {line}")
-        if capped:
-            print(f"  logs past {LOG_CAP >> 20} MiB were not read")
-        return code
+        try:
+            (run_dir / "findings.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        except OSError as e:
+            print(f"runtime: could not write findings.json: {e}", file=sys.stderr)
+            return 2
+        bad = (not canary_ok) or any(status == "release copy loaded" for status in package_statuses.values())
+        return 1 if bad or returncode != 0 else 0
 
 
 if __name__ == "__main__":

@@ -11,6 +11,13 @@ AC_INIT = re.compile(r"AC_INIT\(\s*\[?(?P<name>[\w.+-]+)\]?")
 INCLUDE = re.compile(r'^\s*#\s*include\s*(?P<open>[<"])(?P<name>[^>"]+)[>"]', re.M)
 COMMENT = re.compile(r"(?<!\\)#.*")  # make: an unescaped # starts a comment to the end of the line
 SOURCES = ("*.h", "*.hpp", "*.hh", "*.cc", "*.cpp", "*.cxx", "*.C")
+HEADERS = ("*.h", "*.hpp", "*.hh")
+# A real class definition (not a forward declaration): has a base list or a body.
+CLASS_DEF = re.compile(
+    r"^\s*class\s+(?P<name>\w+)\b(?:\s+final)?\s*(?::(?P<bases>[^{;]+))?\{",
+    re.M,
+)
+BASE_NAME = re.compile(r"\b([A-Za-z_]\w*)\s*(?:<[^>{}]*>)?\s*$")
 
 
 def _makefile(checkout: Path, package: str) -> str:
@@ -99,3 +106,62 @@ def differing_headers(checkout: Path, checked: list[str], packages: list[str], r
                 differ.add(name)
             todo.append((mine, name.rpartition("/")[0] or None))
     return sorted(differ)
+
+
+def _base_names(text: str | None) -> list[str]:
+    names: list[str] = []
+    if not text:
+        return names
+    for part in text.split(","):
+        part = part.strip()
+        # drop access/virtual qualifiers, keep the final class name token
+        part = re.sub(r"\b(public|protected|private|virtual)\b", " ", part).strip()
+        m = BASE_NAME.search(part)
+        if m:
+            names.append(m.group(1))
+    return names
+
+
+def module_classes(checkout: Path, packages: list[str]) -> dict[str, str]:
+    """SubsysReco module class names defined in the checked packages, mapped to the package that defines them.
+
+    The macro reports each module's C++ class (CSDEBUG_RAN). A module may inherit SubsysReco indirectly, so we
+    follow base classes through the checked headers. Forward declarations are ignored; classes that do not reach
+    SubsysReco are not modules (so library-only packages stay library-only).
+    """
+    owners: dict[str, str] = {}
+    bases: dict[str, list[str]] = {}
+    for package in packages:
+        folder = checkout / package
+        if not folder.is_dir():
+            continue
+        for path in sorted(
+            f
+            for pattern in HEADERS
+            for f in folder.rglob(pattern)
+            if not any(p.startswith(".") for p in f.relative_to(folder).parts)
+        ):
+            source = path.read_text(encoding="utf-8", errors="replace")
+            for m in CLASS_DEF.finditer(source):
+                before = source[: m.start()].rstrip()
+                if re.search(r"\btemplate\s*<[^>]*>\s*$", before):
+                    continue
+                name = m["name"]
+                if name in owners:
+                    continue
+                owners[name] = package
+                bases[name] = _base_names(m.group("bases"))
+
+    cache: dict[str, bool] = {"SubsysReco": True, "Fun4AllServer": False, "Fun4AllBase": False}
+
+    def reaches(name: str, seen: set[str]) -> bool:
+        if name in cache:
+            return cache[name]
+        if name in seen or name not in bases:
+            return False
+        seen.add(name)
+        value = any(reaches(base, seen) for base in bases[name])
+        cache[name] = value
+        return value
+
+    return {name: package for name, package in owners.items() if reaches(name, set())}

@@ -17,7 +17,6 @@ CLASS_DEF = re.compile(
     r"^\s*class\s+(?P<name>\w+)\b(?:\s+final)?\s*(?::(?P<bases>[^{;]+))?\{",
     re.M,
 )
-BASE_NAME = re.compile(r"\b([A-Za-z_]\w*)\s*(?:<[^>{}]*>)?\s*$")
 
 
 def _makefile(checkout: Path, package: str) -> str:
@@ -112,13 +111,17 @@ def _base_names(text: str | None) -> list[str]:
     names: list[str] = []
     if not text:
         return names
-    for part in text.split(","):
-        part = part.strip()
-        # drop access/virtual qualifiers, keep the final class name token
-        part = re.sub(r"\b(public|protected|private|virtual)\b", " ", part).strip()
-        m = BASE_NAME.search(part)
-        if m:
-            names.append(m.group(1))
+    cleaned = text
+    while "<" in cleaned:
+        cleaned2 = re.sub(r"<[^<>]*>", "", cleaned)
+        if cleaned2 == cleaned:
+            break
+        cleaned = cleaned2
+    for part in cleaned.split(","):
+        part = re.sub(r"\b(public|protected|private|virtual)\b", " ", part)
+        tokens = re.findall(r"[A-Za-z_]\w*", part)
+        if tokens:
+            names.append(tokens[-1])
     return names
 
 

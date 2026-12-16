@@ -59,6 +59,6 @@ Outputs (compile_commands.json, baselines, last runs) go to `~/.cache/csdebug/<c
 Nothing from real data goes in this repository: no results, counts or logs from real runs, no private hosts or access
 details. Verdicts on the public code are fine, and so is the CVMFS repository path. The scrub check enforces it.
 
-##AI Discloser
+## AI Discloser
 
 Use of agentic coding was done during the development of these tools, however, verification and quality are of deep importance. All issues are my own and I will correct them as they are detected. Note, these are prototypes and should be treated as such.

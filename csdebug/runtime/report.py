@@ -29,7 +29,7 @@ ADDRESS = re.compile(r"0x[0-9a-fA-F]+")
 LOADED_VALUE = re.compile(r"\bload of value -?\d+")  # the garbage read changes run to run; the finding does not
 MODULE = re.compile(r"(\w+)::(?:process_event|InitRun|End)\(")
 ASSERTION = "libstdc++ assertion"
-INCLUDED = re.compile(r"/include/(?P<name>[^/]+/[^/]+)$")
+INCLUDED = re.compile(r"/include/(?P<name>(?:[^/]+/)?[^/]+)$")  # <dir>/<name>.h, or <name>.h for include_HEADERS
 
 
 @dataclass(frozen=True)
@@ -148,7 +148,7 @@ def _relative(path: str, roots: Roots) -> str:
     if path.startswith(prefix):
         return path[len(prefix) :]
     if (included := INCLUDED.search(path)) and (package := roots.installed.get(included["name"])):
-        return f"{package}/{included['name'].split('/', 1)[1]}"
+        return f"{package}/{included['name'].rsplit('/', 1)[-1]}"
     return path
 
 

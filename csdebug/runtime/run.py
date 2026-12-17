@@ -9,8 +9,9 @@ MACRO ARGS become the macro's arguments, joined with commas: `-- 100` runs Fun4A
 C++ quotes: `-- 100 '"my.list"'`.
 
 Prints the run folder, grouped runtime findings (by package/module), quieted noise counts, each package's status, and
-the MIXED/canary/exit reason. Exit 0: the run finished, the canary reported and every listed library was ours; 1: it
-ran but something above failed; 2: it could not run.
+the MIXED/canary/exit reason. Exit 0: the run finished, the canary reported and every package was proven checked;
+1: it ran but something above failed or was not proven (a release copy, a library not loaded, an unknown status, the
+findings file could not be written); 2: it could not run.
 """
 
 import argparse
@@ -60,9 +61,9 @@ def ran_modules(stdout: str) -> dict[str, str] | None:
     """Module name -> C++ class, from CSDEBUG_RAN lines (only modules with time > 0); None when none were printed."""
     ran: dict[str, str] = {}
     for line in stdout.splitlines():
-        if line.startswith("CSDEBUG_RAN "):
-            _, module, cls = line.split(None, 2)
-            ran[module] = cls
+        parts = line.split(None, 2)  # a class name may hold spaces (a template)
+        if parts[:1] == ["CSDEBUG_RAN"] and len(parts) == 3:  # a crash can cut the last line short
+            ran[parts[1]] = parts[2]
     return ran or None
 
 
@@ -78,19 +79,17 @@ def where_loaded(name: str, libs: list[str], install: Path) -> str:
     return f"release ({Path(theirs[0]).parent})" if theirs else "not loaded"
 
 
-def header_hits(rows: list[report.Row], checked: list[str], roots: report.Roots) -> dict[str, str]:
-    """For each unchecked package a row landed in, the checked package whose frame it was reached through."""
+def header_hits(rows: list[report.Row], checked: list[str], everywhere: report.Roots) -> dict[str, str]:
+    """For each unchecked package whose header a report is in, the checked package the row was placed in (the first).
+    `everywhere` lists every package of the checkout: group places such a report at its caller in a checked package."""
     hits: dict[str, str] = {}
     checked_set = set(checked)
     for row in rows:
-        owner = row.package
-        if owner is None or owner in checked_set:
+        if row.package is None or row.package not in checked_set:
             continue
-        for note in row.finding.evidence[0][1:]:
-            via = report.package_of(note.path, roots)
-            if via in checked_set:
-                hits.setdefault(owner, via)
-                break
+        owner = report.package_of(row.finding.evidence[0][0].path, everywhere)
+        if owner is not None and owner not in checked_set:
+            hits.setdefault(owner, row.package)
     return hits
 
 
@@ -103,13 +102,11 @@ def statuses(
     classes: dict[str, str],
     reached: dict[str, str],
 ) -> dict[str, str]:
-    """Per package: checked, checked (ran: unknown), loaded but never ran, headers only, release copy, or unknown."""
+    """Per package: checked, checked (ran: unknown), loaded but never ran, release copy, not loaded or unknown; then
+    each package only its headers were reached in: headers only."""
     result: dict[str, str] = {}
     ran_classes = set((ran or {}).values())
     for package in packages:
-        if package in reached:
-            result[package] = f"headers only, via {reached[package]}"
-            continue
         names = libraries.get(package, [])
         if libs is None:
             result[package] = "unknown (no CSDEBUG_LIB lines: the macro ended early or lacks its csdebug block)"
@@ -118,9 +115,11 @@ def statuses(
             result[package] = "unknown (no libraries found in its Makefile.am)"
             continue
         places = [where_loaded(name, libs, install) for name in names]
-        bad = next((place for place in places if place != "ours"), None)
-        if bad is not None:
-            result[package] = "not loaded" if bad == "not loaded" else "release copy loaded"
+        if any(place != "ours" and place != "not loaded" for place in places):
+            result[package] = "release copy loaded"  # whatever the order: it must not hide behind a missing library
+            continue
+        if "not loaded" in places:
+            result[package] = "not loaded"
             continue
         if ran is None:
             result[package] = "checked (ran: unknown)"
@@ -130,7 +129,22 @@ def statuses(
             result[package] = "checked"  # library-only: no SubsysReco module to run
         else:
             result[package] = "loaded but never ran"
+    for package in sorted(reached):
+        result[package] = f"headers only, via {reached[package]}"
     return result
+
+
+def exit_code(package_statuses: dict[str, str], canary_ok: bool, returncode: int) -> int:
+    """0 only when the canary reported, the macro ended well and every status proves its package checked."""
+    proven = {"checked", "checked (ran: unknown)", "loaded but never ran"}
+    unproven = any(s not in proven and not s.startswith("headers only") for s in package_statuses.values())
+    return 1 if unproven or not canary_ok or returncode != 0 else 0
+
+
+def fallback_reports(stdout: str) -> list[report.Report]:
+    """The assertion reports the handler wrote to stderr (root.log) because its log file failed; other lines of the
+    log are not reports of ours."""
+    return [r for r in report.parse_ubsan(stdout) if r.message.startswith(report.ASSERTION)]
 
 
 def summary(
@@ -240,9 +254,8 @@ def main(argv: list[str]) -> int:
             for package in args.package:
                 if not (checkout / package / "Makefile.am").is_file():
                     raise ValueError(f"{package} has no Makefile.am in {checkout}")
-            mixed = layout.differing_headers(
-                checkout, packages, all_packages(checkout), Path(env["OFFLINE_MAIN"]) / "include"
-            )
+            everywhere = all_packages(checkout)
+            mixed = layout.differing_headers(checkout, packages, everywhere, Path(env["OFFLINE_MAIN"]) / "include")
             folder = build.pass_dir(checkout)
             held.enter_context(checkout_lock(folder))  # held through the build and the run
             print(f"runtime: building the canary and {len(packages)} packages in {folder}", flush=True)
@@ -279,16 +292,16 @@ def main(argv: list[str]) -> int:
         except OSError as e:  # a full disk, no access, no root.exe: it could not run
             print(f"runtime: {e}", file=sys.stderr)
             return 2
-        reports: list[report.Report] = []
+        reports = fallback_reports(stdout)
         for text in ubsan:
             reports.extend(report.parse_ubsan(text))
         kept, quieted = report.quiet(reports)
         roots = report.Roots(str(checkout.resolve()), packages, layout.header_owners(checkout, packages))
         rows = report.group(kept, roots, set(packages) if mixed else set())
-        suspect = set(packages) if mixed else set()
-        rows = [report.Row(r.finding, r.package, r.count, r.modules, r.package in suspect) for r in rows]
         classes = layout.module_classes(checkout, packages)
-        reached = header_hits(rows, packages, roots)
+        reached = header_hits(
+            rows, packages, report.Roots(roots.checkout, everywhere, layout.header_owners(checkout, everywhere))
+        )
         libraries = {p: layout.libraries(checkout, p) for p in packages}
         package_statuses = statuses(
             packages, loaded_libs(stdout), ran_modules(stdout), folder / "install", libraries, classes, reached
@@ -311,9 +324,8 @@ def main(argv: list[str]) -> int:
             (run_dir / "findings.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         except OSError as e:
             print(f"runtime: could not write findings.json: {e}", file=sys.stderr)
-            return 2
-        bad = (not canary_ok) or any(status == "release copy loaded" for status in package_statuses.values())
-        return 1 if bad or returncode != 0 else 0
+            return 1  # the run did run
+        return exit_code(package_statuses, canary_ok, returncode)
 
 
 if __name__ == "__main__":

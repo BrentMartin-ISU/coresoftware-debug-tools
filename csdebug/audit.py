@@ -109,7 +109,9 @@ class Match(NamedTuple):
     orphans: list[Entry]
 
 
-def match(entries: list[Entry], hits: Counter[Key]) -> Match:
+def match(entries: list[Entry], hits: Counter[Key], source: str = "static") -> Match:
+    """Sort the hits and the entries of one source (audit files also hold runtime verdicts) into a Match."""
+    entries = [x for x in entries if x.source == source]
     by_key = {x.key: x for x in entries}
     judged, recheck, drafts, carried = {}, {}, {}, {}
     unjudged: Counter[Key] = Counter()

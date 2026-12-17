@@ -73,6 +73,23 @@ def test_assertions_report_and_go_on(tmp_path):
     assert re.search(r"#0 0x[0-9a-f]+ in ", text), text
 
 
+def test_assertion_log_in_a_missing_folder_goes_to_stderr(tmp_path):
+    # the log can't be opened: the report is not lost, it goes to stderr, and the program still reaches its end
+    env = build.build_env(stack.stack_env(stack.release()), tmp_path / "install")
+    build.build_assert_handler(tmp_path, env)
+    (tmp_path / "streak.cc").write_text(STREAK)
+    lib = tmp_path / "install" / "lib"
+    flags = [*env["CXXFLAGS"].split(), *env["LDFLAGS"].split()]
+    compile_ = ["g++", *flags, "-o", "streak", "streak.cc", *env["LIBS"].split(), f"-Wl,-rpath,{lib}"]
+    subprocess.run(compile_, cwd=tmp_path, env=env, check=True, timeout=120)
+    log = tmp_path / "no-such-folder" / build.ASSERT_LOG
+    run_env = {**env, "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=0", "CSDEBUG_ASSERT_LOG": str(log)}
+    p = subprocess.run([str(tmp_path / "streak")], env=run_env, capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0 and "reached the end" in p.stdout, p.stderr
+    assert p.stderr.count("runtime error: libstdc++ assertion '__n < this->size()'") == 1, p.stderr
+    assert not log.parent.exists()
+
+
 def test_canary_reports(tmp_path):
     env = stack.stack_env(stack.release())
     lib = build.build_canary(tmp_path, env)

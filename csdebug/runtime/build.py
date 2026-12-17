@@ -116,15 +116,29 @@ def has_ubsan(nm_output: str) -> bool:
     return "__ubsan_handle_" in nm_output
 
 
+def built_with_ubsan(readelf_output: str) -> bool:
+    """True when `readelf --debug-dump=info --dwarf-depth=1` shows GCC's record of -fsanitize=undefined on every C++
+    source file of the library, and on at least one: for a library with no check to make, so no handler call."""
+    producers = [line for line in readelf_output.splitlines() if "DW_AT_producer" in line and "GNU C++" in line]
+    return bool(producers) and all("-fsanitize=undefined" in line for line in producers)
+
+
 def check_instrumented(checkout: Path, package: str, install: Path, env: Mapping[str, str]) -> None:
-    """Every library the package installs must call UBSan's handlers; one that doesn't was built without the checks."""
+    """Every library the package installs must call UBSan's handlers or, with no check to make, record the flag in its
+    debug info; one that does neither was built without the checks."""
     for name in layout.libraries(checkout, package):
         lib = install / "lib" / f"{name}.so"
         if not lib.is_file():
             raise BuildError(f"{package}: {lib.name} was not installed")
         nm = subprocess.run(["nm", "-D", str(lib)], env=dict(env), capture_output=True, text=True, timeout=300)
-        if not has_ubsan(nm.stdout):
+        if not has_ubsan(nm.stdout) and not _flags_recorded(lib, env):
             raise BuildError(f"{package}: {lib.name} has no UBSan checks: the pass's flags did not reach its build")
+
+
+def _flags_recorded(lib: Path, env: Mapping[str, str]) -> bool:
+    command = ["readelf", "--debug-dump=info", "--dwarf-depth=1", str(lib)]
+    info = subprocess.run(command, env=dict(env), capture_output=True, text=True, timeout=300)
+    return built_with_ubsan(info.stdout)
 
 
 def _log_name(package: str) -> str:

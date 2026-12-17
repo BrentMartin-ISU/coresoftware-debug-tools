@@ -23,7 +23,7 @@ macros.
 
 ## Status and rules for the implementer (read first; updated 2026-12-14)
 
-**Done:** Tasks 1, 2, 3, 4a, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
+**Done:** Tasks 1, 2, 3, 4, 4a, 7, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
 `run.py`, `canary.cc`, `csdebug_assert.h`, `assert_handler.cc`), `chains/kfp/` and `chains/jets/`. **Where this
 plan's text for a done task differs from the code, the code wins**: it was changed on purpose (F1–F15, Task 2 built
 without a `[modules]` table, and Brent's additions below). Read those files and `audit/known-issues.md` (its runtime
@@ -44,9 +44,12 @@ sections) before starting; do not rebuild them.
   `jetbackground`. It is the target for the first real bug: `StreakSidebandFilter.cc:83`, which the assertions
   should report on beam-background events.
 
-**Left, in this order:** Task 4 → Task 5 → Task 6. Task 4 wires `report.py` (Task 1) into `csdebug runtime`: read
-the logs, `quiet`, `group` with `Roots(checkout resolved, checked packages, layout.header_owners(...))`, then print
-the rows and the quieted counts by rule name.
+**Left, in this order (updated 2026-12-17):** Task 8 → Task 5 → Task 6. Tasks 7 and 8 are CodeRabbit's fourth
+review of PR #4 plus what the review of Task 4 left open.
+
+**Who does what (Brent, 2026-12-17):** smaller Claude models implement one task each from its text here, the Opus
+session plans and reviews every staged diff, and CodeRabbit reviews the pushed branch. So a task's text must be enough
+on its own, and its state lives in this file and the ledger, not in a conversation.
 
 **Rules:**
 - Never commit. End each task with its files staged by path (`git add -- <paths>`); Brent reviews the staged diff in
@@ -256,6 +259,15 @@ made-up paths in the real shape). Rulings, where it differs from the task text b
   `$`, a backquote, a backslash or a newline. Test: `test_site_refuses_shell_text_in_paths`.
 - [x] **H10** (architecture) two runs in one second sharing a run folder: not possible under G4's lock; a clash
   would now exit 2 (H5).
+
+**CodeRabbit's fourth review of PR #4 (2026-12-15), on 41325d5:** 17 inline findings and 1 architecture finding, each
+checked against the code on 2026-12-17. Fixed in Task 7 (Python and the handler) and Task 8 (macros and docs), except:
+- *Refuted:* `HF_selections.C:635`, `:738` ("pass the decay-length bound to `setDecayTimeRange_XY`"): both lines already
+  pass `unused_cuts_setDecayTimeRange_XY_min`.
+- *Not applicable:* `requirements-dev.txt` on glibc 2.17: the stack needs EL9 (glibc 2.34). The file's header now says
+  glibc 2.28 or later (Task 8).
+- *Documented, not coded:* two checkouts given the same `outDir` (architecture): the default `./` is the run's own
+  folder, so it takes a hand-picked shared folder. The README says to use one folder per run (Task 8).
 
 ---
 
@@ -556,8 +568,8 @@ and Brent's `config.site`, `check_instrumented` and recoverable assertions (see 
 **Interfaces:**
 - Consumes: `report.parse_ubsan`, `build.CXXFLAGS`/`LDFLAGS`, `stack.stack_env`, the existing case files.
 - Produces:
-  - `judge(expected: dict, reports_by_case: dict[str, list[Report]]) -> list[tuple[str, bool, str]]`
-    (case, ok, line to print);
+  - `judge(expected: dict, reports_by_case: dict[str, list[Report] | str]) -> list[tuple[str, bool, str]]`
+    (case, ok, line to print); a `str` value is why its driver could not run; a case not in the dict has no driver;
   - `run_cases() -> int`, reached by `csdebug runtime --cases`.
 
 - [ ] **Step 1: Write the failing fast tests.**
@@ -567,29 +579,166 @@ and Brent's `config.site`, `check_instrumented` and recoverable assertions (see 
     shows up.
   - `test_every_case_has_an_entry`: every `csdebug/cases/*.cc` has an entry in `runtime/expected.toml`.
   - `test_blind_needs_reason`: a blind entry without a reason raises `ValueError`.
+  - `test_flagged_case_without_reports_fails`, `test_driver_that_could_not_run_fails` (the reason is in the line) and
+    `test_blind_case_without_driver_says_not_run`.
+  - `test_drivers_match_expectations`: every flagged case and `overflow_after_guard` has a driver, and every driver an
+    entry.
 - [ ] **Step 2: Run them and watch them fail.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
   - **`expected.toml`:**
     - `null_after_check_logged`, `null_after_check_cout` and `null_return_unchecked`: `flagged = "null"`;
-    - `overflow_after_guard`: `flagged = "bounds"` as the case stands (a fixed member array). **But** the real
-      `EventEvaluator.cc` writes into `new float[_maxNHits]`, which UBSan can't size; ask Brent whether to change the
-      case to a heap array (then `flagged = false`, "ASan later") so it matches the real bug;
+    - `overflow_after_guard`: `flagged = false`, with a driver. Not "bounds": checked 2026-12-17 with the stack's GCC
+      14.2, `-fsanitize=bounds` emits no check for an array that is its class's last member (it may be a flexible
+      array), and `m_x` is. The real `EventEvaluator.cc` writes into `new float[_maxNHits]`, whose size UBSan can't see
+      either. Reason: "UBSan's bounds skips an array that is the class's last member, and can't size the real code's
+      new float[]: ASan later";
     - `streak_neighbor_wrap`: `flagged = "assert"` (the recoverable assertions). First change the case to
       `std::array`, as in the real `StreakSidebandFilter`, and recheck the static sweep's expectation for it in
       `csdebug/cases/expected.toml` (run `csdebug cases`);
     - every other case: `flagged = false` with the reason from the design (ASan later, logic bug, uninitialised
       read).
-  - **Drivers:** only for the flagged cases. Each `#include "../<case>.cc"` and calls its function with the input
-    that hits the bug.
+  - **Drivers:** for the flagged cases and `overflow_after_guard` (its blindness is a claim about the checks, so it is
+    run). Each `#include "../<case>.cc"` and has a `main` that calls its function with the input that hits the bug;
+    `null_after_check_logged`'s also defines `logMissing`. A blind case without a driver is not run, and its line says so.
+  - **A crash is expected:** a recoverable null report is followed by the real null read, so those drivers die of
+    SIGSEGV after reporting. Judge on the logged reports, never on the exit code. A driver that doesn't compile or
+    times out fails its case, with the reason on its line.
   - **The run:** each driver is built with the stack's g++ and the pass flags, then run with `UBSAN_OPTIONS`.
   - **Matching:** a message substring per kind (`null` → `null pointer`, `bounds` → `out of bounds`, `assert` →
     `libstdc++ assertion`). The drivers are built with `build.CXXFLAGS`, `build.assert_flags()` and linked with the
     assertion handler, and run with `CSDEBUG_ASSERT_LOG` as well as `UBSAN_OPTIONS`.
+  - **Where:** `build.pass_dir(settings.ROOT).parent / "cases"` (removed and made fresh each time, under
+    `run.checkout_lock`), one folder per case for its program and logs. The handler is built there first
+    (`build.build_assert_handler`). Compile flags come from `build.build_env`, as in
+    `tests/test_runtime_build_stack.py::test_assertions_report_and_go_on`.
+  - **The command:** `--cases` and `--chain` exclude each other and one is required. `--cases` runs from any folder (no
+    coresoftware checkout), but does the setup check first, like a chain run. Exit 0: all as expected; 1: some not; 2:
+    it could not run.
   - **Output:** `ok`/`FAIL` lines and `runtime cases: N ok, M failed`, like `csdebug cases`.
 - [ ] **Step 4: Run them and see them pass.** Run the fast tests and ruff. Expected: PASS, clean.
 - [ ] **Step 5: Write the `stack` test** `test_runtime_cases_as_expected`. It runs `csdebug runtime --cases` and
   expects exit 0 with `0 failed`.
 - [ ] **Step 6: Stage.** `git add -- csdebug/runtime/cases.py csdebug/cases/runtime pyproject.toml tests/test_runtime_cases.py tests/test_runtime_cases_stack.py`
+
+### Task 7: CodeRabbit round 4 and Task 4's leftovers, Python and the handler
+
+**Done 2026-12-17** (staged; Sonnet implemented, Opus reviewed). The handler was run for real in WSL; its new stack
+test has not run on a node yet.
+
+**Files:**
+- Modify: `csdebug/runtime/run.py`, `csdebug/runtime/report.py`, `csdebug/runtime/build.py`,
+  `csdebug/runtime/assert_handler.cc`, `csdebug/audit.py`
+- Test: `tests/test_runtime_run.py`, `tests/test_runtime_report.py`, `tests/test_runtime_build.py`,
+  `tests/test_runtime_build_stack.py`, `tests/test_audit.py`
+
+Each item is its own failing test first, then the smallest fix. No other behaviour changes.
+
+- [x] **I1** `run.statuses`: with libraries `liba`, `libb` where only the release's `libb` loaded, the status is
+  "not loaded", which hides the release copy and exits 0. Any library loaded from the release (or from both) gives
+  `release copy loaded`, whatever the order; then any not loaded gives `not loaded`; then the rest. Test both orders.
+- [x] **I2** `run.main`'s exit code: only `release copy loaded` counts as bad. `unknown (...)` and `not loaded` must give
+  1 too (nothing was proven), as the module docstring says. Put the decision in
+  `exit_code(package_statuses: dict[str, str], canary_ok: bool, returncode: int) -> int` and test it. Good statuses:
+  `checked`, `checked (ran: unknown)`, `loaded but never ran`, and `headers only, ...`.
+- [x] **I3** `run.main`: when `findings.json` can't be written, it returns 2 ("could not run") after a run that did run.
+  Print the error and return 1. Update the docstring's exit codes.
+- [x] **I4** `run.ran_modules`: a short `CSDEBUG_RAN` line (cut off by a crash) raises `ValueError`. Skip a line without
+  three fields. A class name may contain spaces (a template), so keep `split(None, 2)`.
+- [x] **I5** *headers only, via X* can never appear: `header_hits` looks for rows in unchecked packages, but `report.group`
+  deliberately places a report in an unchecked header at its caller in a checked package. **Keep that placement**
+  (`test_report_in_an_unchecked_header_placed_at_its_package_caller` and the audit entries depend on it). Instead:
+  - `header_hits(rows, checked, everywhere: report.Roots)`, where `everywhere` lists every package of the checkout and
+    `layout.header_owners` of all of them: for each row placed in a checked package, the owner of the report's own
+    location (`row.finding.evidence[0][0].path`), when that owner is a package not in `checked`, maps to `row.package`
+    (the first one wins);
+  - `statuses` adds one `headers only, via <pkg>` entry for each package in `reached`, after the rebuilt ones, sorted;
+    its loop over the rebuilt packages no longer looks at `reached`;
+  - `main` computes `all_packages(checkout)` once and uses it for `differing_headers` and `everywhere`.
+- [x] **I6** `run.main`: the rows' `suspect` is computed twice (`report.group`'s argument, then a rebuild of every row).
+  Keep `report.group`'s argument only.
+- [x] **I7** `report.INCLUDED`: a header installed straight into `include/` (`include_HEADERS = Top.h`, owner key `Top.h`)
+  is not recognised. Accept `/include/Top.h` as well as `/include/<dir>/<name>.h` (a path with more parts after
+  `include/` still must not match, and the last `include/` wins when there are two), and make `_relative` work without
+  a slash in the name. Tests: `package_of` and the row's file (`<package>/Top.h`) for a flat header; an Eigen path
+  stays outside.
+- [x] **I8** `build.check_instrumented` refuses a library that needs no check (`int answer() { return 42; }` built with
+  the flags has no `__ubsan_handle_*`). Keep the handler as the first proof. Without one, accept the library only when
+  GCC's own record of its flags in the debug info carries `-fsanitize=undefined`: `readelf --debug-dump=info
+  --dwarf-depth=1 <lib>` prints `DW_AT_producer ... -fsanitize=undefined` per source file (checked with the stack's
+  GCC 14.2). Every `DW_AT_producer` line that names `GNU C++` must have it, and there must be at least one; otherwise the
+  same `BuildError` as today. Put the text check in `built_with_ubsan(readelf_output: str) -> bool` and test it on
+  hand-written text: all with the flag, one without, none at all.
+- [x] **I9** `assert_handler.cc`: a report that can't be opened or fully written is lost, and its site stays in `seen`.
+  - Build the whole report in a `std::string` first.
+  - Write it with `open(O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644)`, `write` (loop on short writes and `EINTR`),
+    `fsync` (a quota error can show only there; `EINVAL`/`EROFS`-like "not supported" is not a failure) and `close`.
+  - If any step fails, `ftruncate` the file back to its size before the write (best effort), so no half report stays,
+    and write the whole report to stderr instead.
+  - Use a `pthread_mutex_t` in place of `std::mutex` (with the stack's GCC, `<mutex>` doesn't compile against a newer
+    glibc, and this makes the handler testable in WSL).
+  - With no `CSDEBUG_ASSERT_LOG`, stderr as today. Update the file's header comment.
+- [x] **I10** `run.main` reads only `ubsan.*`, so the fallback reports, which land in `root.log` (stderr goes there),
+  never reach the summary. Also take the reports in `root.log` whose message starts with `report.ASSERTION`, through
+  `fallback_reports(stdout: str) -> list[report.Report]`. The handler writes each report to exactly one place (I9), so
+  nothing counts twice. Other `runtime error:` lines in `root.log` are ignored. Test with a root.log text holding one
+  assertion report among ordinary lines and one plain UBSan line.
+- [x] **I11** `audit.match`: audit files now hold `source = "runtime"` verdicts, and the sweep's and the write-up's
+  matching shows them as orphans ("verdicts match no hit", so the package is never done). `match(entries, hits,
+  source="static")` looks only at entries of that source. Test: a runtime entry beside a judged static one gives no
+  orphan; a static entry with no hit still does.
+- [x] **Stack test** (runs on a node only): beside `test_assertions_report_and_go_on`, the same program with
+  `CSDEBUG_ASSERT_LOG` in a folder that doesn't exist reports on stderr and still reaches the end.
+- [x] **Check the handler for real in WSL** (it can link there with the recipe in the dispatch): the program from
+  `test_assertions_report_and_go_on`, with a good log path (one report in the file, none on stderr) and a missing
+  folder (one on stderr). Report the output.
+- [x] **Stage** the files above.
+
+### Task 8: CodeRabbit round 4, macros and docs
+
+**Files:**
+- Modify: `chains/kfp/Fun4All_HF.C`, `chains/kfp/HF_selections.C`, `chains/jets/Fun4All_CaloJetProductionYear3.C`,
+  `chains/README.md`, `docs/design/2026-12-14-runtime-analyzer-design.md`, `requirements-dev.txt` (comment only)
+
+Nothing here can compile a macro: check by reading, and say so. Mark each macro change with a `// csdebug:` comment, as
+the earlier fixes do, and change nothing else. Every refusal prints one `CSDEBUG_ERROR` line and calls
+`gSystem->Exit(1)`.
+
+- [ ] **I12** `Fun4All_HF.C`, the input list: only the first file's run and DST type are read, so a list that mixes a
+  `DST_TRKR_TRACKS` and a `DST_TRKR_SEED` file, or two runs, is run with the first one's setup. Before any input
+  manager is made, check every entry's file name against the first one's: the same run
+  (`Fun4AllUtils::GetRunSegment(file).first`) and the same kind of DST. The kind comes from a new helper
+  `csdebugDstKind(path)`, returning "raw" (`DST_STREAMING_EVENT`, `DST_COMBINED`), "seed", "tracks" or "other" by the
+  same substrings and order as `CheckDstType`, which then uses it. On a mismatch, name the offending file. The
+  streaming list (63 streams, one run) must still pass.
+- [ ] **I13** `Fun4All_HF.C`, calo reconstruction: `std::string emc_prof = getenv("CALIBRATIONROOT")` is undefined when the
+  variable is not set. Check for null or empty first, inside the `get_calo_info` block only.
+- [ ] **I14** `Fun4All_HF.C`, the kappa map: the CSV is applied to any run, though it covers runs 79509–79516. Add
+  `csdebugKappaFirstRun = 79509` and `csdebugKappaLastRun = 79516` to the values block, beside the CSV ("the runs the
+  CSV covers: change them with it"). When `doRescale` is true and the input's run is outside, refuse, naming the run
+  and the range, and saying to set another CSV or `doRescale = false`.
+- [ ] **I15** `Fun4All_HF.C`, the end: after an aborted run (`csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN`) the nine
+  `end_kfparticle` calls still publish incomplete ntuples. Skip them all then, and print one line saying that the
+  outputs stay in their processing folders because the run was aborted. `End()`, the timers and the csdebug block stay
+  as they are.
+- [ ] **I16** `HF_selections.C`: the two `kfparticle->getTriggerInfo(true)` calls (pipi, Lambdapi) take
+  `get_trigger_info`, so turning the producer off also turns off what reads it. Keep their `//differs` comments.
+- [ ] **I17** `Fun4All_CaloJetProductionYear3.C`, the first input's name: `DST-abc-def.root` and `--.root` pass the check.
+  Require the name to end in `-<digits>-<digits>.<ext>`: both number fields non-empty and all digits, one extension
+  without a dot. `DST_CALO-00079513-00000.root` must pass.
+- [ ] **I18** Docs:
+  - `chains/README.md`, jets, "When the bug fires": it needs no beam background. The read happens for any good-status
+    tower at phi bin 0 with at least `minStreakTwrEne` (0.6 GeV), before the filter decides anything (as in the design,
+    success item 3). A quiet input can still have none.
+  - `chains/README.md`, kfp: the values block now holds the runs the kappa CSV covers (I14); a list holds one run and
+    one kind of DST (I12); keep `outDir` at its default (the run's own folder) or give each run its own, since two
+    runs sharing one overwrite each other.
+  - The design, section 6 "Duplicates" and wherever else it says the log size is capped: only the *reading* stops at 1
+    GiB; what a run writes to disk is not limited. Keep its anti-goal (one noisy line filling the disk) and say it is
+    met only by UBSan and the handler reporting each place once.
+  - The design, section 8 item 1: `overflow_after_guard` is blind until ASan (the reason in Task 5), and
+    `streak_neighbor_wrap` is seen by the recoverable assertions.
+  - `requirements-dev.txt`'s header comment: Linux x86_64 with glibc 2.28 or later (the Node wheel).
+- [ ] **Stage** the files above.
 
 ### Task 6: Cluster quick start
 

@@ -144,3 +144,39 @@ def test_site_refuses_shell_text_in_paths(tmp_path, bad):
         build.write_site(tmp_path / bad, {})
     with pytest.raises(build.BuildError, match="config.site"):
         build.write_site(tmp_path, {"CONFIG_SITE": f"/x/{bad}/config.site"})
+
+
+def _producers(*flags: str) -> str:
+    lines = [
+        f"    <c>   DW_AT_producer    : (indirect string, offset: 0x1): GNU C++20 14.2.0 {f} -g -O1" for f in flags
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def test_built_with_ubsan():
+    assert build.built_with_ubsan(_producers("-fsanitize=undefined", "-fsanitize=undefined"))
+    assert not build.built_with_ubsan(_producers("-fsanitize=undefined", "-fno-omit-frame-pointer"))
+    assert not build.built_with_ubsan("    <c>   DW_AT_name : a.cc\n")  # no producer line at all
+    assert not build.built_with_ubsan("")
+    # a C file's producer is not ours to judge; at least one C++ one must still have it
+    assert build.built_with_ubsan("DW_AT_producer : GNU C17 14.2.0 -g\n" + _producers("-fsanitize=undefined"))
+    assert not build.built_with_ubsan("DW_AT_producer : GNU C17 14.2.0 -g\n")
+
+
+def test_check_instrumented_accepts_flags_in_debug_info(tmp_path, monkeypatch):
+    # a library with no check to make has no handler call; GCC's record of its flags proves the build
+    monkeypatch.setattr(build.layout, "libraries", lambda checkout, package: ["libx"])
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "libx.so").write_text("")
+    out = {"nm": "0000 T answer\n", "readelf": _producers("-fsanitize=undefined")}
+
+    def fake(cmd, **kwargs):
+        return build.subprocess.CompletedProcess(cmd, 0, stdout=out[cmd[0]], stderr="")
+
+    monkeypatch.setattr(build.subprocess, "run", fake)
+    build.check_instrumented(tmp_path, "p", tmp_path, {})
+    out["readelf"] = _producers("-O1")
+    with pytest.raises(build.BuildError, match="no UBSan checks"):
+        build.check_instrumented(tmp_path, "p", tmp_path, {})
+    out["nm"] = "U __ubsan_handle_x\n"  # the handler stays the first proof
+    build.check_instrumented(tmp_path, "p", tmp_path, {})

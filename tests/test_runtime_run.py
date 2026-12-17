@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from csdebug.runtime import run
+from csdebug.runtime import report, run
 
 INSTALL = Path("/cache/co-1234/runtime/ubsan/install")
 RELEASE_LIB = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/release/release_ana/ana.590/lib"
@@ -123,11 +123,11 @@ def test_status_unknown_when_macro_exited_early():
 
 def test_status_headers_only():
     got = run.statuses(
-        ["offline/packages/trackbase"],
+        ["offline/packages/trackreco"],
         [f"{INSTALL}/lib/libtrack_reco.so"],
         {"PHSimpleVertexFinder": "PHSimpleVertexFinder"},
         INSTALL,
-        {"offline/packages/trackbase": []},
+        {"offline/packages/trackreco": ["libtrack_reco"]},
         {"PHSimpleVertexFinder": "offline/packages/trackreco"},
         {"offline/packages/trackbase": "offline/packages/trackreco"},
     )
@@ -227,8 +227,8 @@ def test_checkout_lock_refuses_a_second_run(tmp_path):
         pass
 
 
-def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
-    # past the build: a missing root.exe (or a full disk making the run folder) is "could not run", not a traceback
+def _past_the_build(tmp_path, monkeypatch):
+    """main with everything up to the macro run stubbed out."""
     chain = run.setup.Chain("kfp", tmp_path, tmp_path / "m.C", (), "")
     monkeypatch.setattr(run.settings, "load_config", lambda: {})
     monkeypatch.setattr(run.setup, "setup_problems", lambda *args: [])
@@ -242,6 +242,11 @@ def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
     for step in ("reset_install", "build_canary", "build_assert_handler"):
         monkeypatch.setattr(run.build, step, lambda *args: tmp_path / "canary.so")
 
+
+def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
+    # past the build: a missing root.exe (or a full disk making the run folder) is "could not run", not a traceback
+    _past_the_build(tmp_path, monkeypatch)
+
     def no_root(*args, **kwargs):
         raise FileNotFoundError(2, "No such file or directory", "root.exe")
 
@@ -249,3 +254,101 @@ def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
     assert run.main(["--chain", "kfp"]) == 2
     err = capsys.readouterr().err
     assert "root.exe" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("order", [["liba", "libb"], ["libb", "liba"]])
+def test_status_release_copy_beats_not_loaded(order):
+    # liba is not loaded at all, libb loaded from the release: the release copy must show, in either order
+    got = run.statuses(["t"], [f"{RELEASE_LIB}/libb.so"], {"M": "M"}, INSTALL, {"t": order}, {"M": "t"}, {})
+    assert got["t"] == "release copy loaded"
+    got = run.statuses(["t"], [f"{INSTALL}/lib/libb.so"], {"M": "M"}, INSTALL, {"t": order}, {"M": "t"}, {})
+    assert got["t"] == "not loaded"
+
+
+GOOD = ["checked", "checked (ran: unknown)", "loaded but never ran", "headers only, via offline/packages/trackreco"]
+
+
+@pytest.mark.parametrize("status", GOOD)
+def test_exit_code_good_statuses(status):
+    assert run.exit_code({"p": status}, True, 0) == 0
+
+
+@pytest.mark.parametrize(
+    "status", ["release copy loaded", "not loaded", "unknown (no libraries found in its Makefile.am)"]
+)
+def test_exit_code_unproven_status_is_1(status):
+    assert run.exit_code({"p": "checked", "q": status}, True, 0) == 1
+
+
+def test_exit_code_canary_and_returncode():
+    assert run.exit_code({"p": "checked"}, False, 0) == 1
+    assert run.exit_code({"p": "checked"}, True, 3) == 1
+    assert run.exit_code({"p": "checked"}, True, -11) == 1
+
+
+def test_ran_modules_skips_a_cut_off_line():
+    stdout = "CSDEBUG_RAN A A\nCSDEBUG_RAN B\nCSDEBUG_RAN\nCSDEBUG_RAN C Tmpl<int, int>\nCSDEBUG_RAN D"
+    assert run.ran_modules(stdout) == {"A": "A", "C": "Tmpl<int, int>"}
+    assert run.ran_modules("CSDEBUG_RAN B\n") is None
+
+
+def test_header_hits_maps_the_owner_of_the_reports_own_location():
+    from csdebug.clang_tidy import Note
+    from csdebug.finding import Finding
+    from csdebug.runtime.report import Roots, Row
+
+    everywhere = Roots("/x/co", ["a/checked", "b/unchecked"], {"unchecked/U.h": "b/unchecked"})
+    first = Finding(
+        "runtime", "a/checked/A.cc", 1, 1, "ubsan", "m", ((Note("/x/install/include/unchecked/U.h", 5, 1, "m"),),)
+    )
+    second = Finding(
+        "runtime", "a/checked/B.cc", 1, 1, "ubsan", "m2", ((Note("/x/install/include/unchecked/U.h", 6, 1, "m"),),)
+    )
+    own = Finding("runtime", "a/checked/C.cc", 1, 1, "ubsan", "m3", ((Note("/x/co/a/checked/C.cc", 3, 1, "m"),),))
+    rows = [Row(f, "a/checked", 1, (), False) for f in (first, second, own)]
+    assert run.header_hits(rows, ["a/checked"], everywhere) == {"b/unchecked": "a/checked"}
+    assert run.header_hits([Row(first, None, 1, (), False)], ["a/checked"], everywhere) == {}
+
+
+def test_status_headers_only_after_the_rebuilt_ones_sorted():
+    got = run.statuses(
+        ["t"],
+        [f"{INSTALL}/lib/libt.so"],
+        {"M": "M"},
+        INSTALL,
+        {"t": ["libt"], "z": [], "b": []},
+        {"M": "t"},
+        {"z": "t", "b": "t"},
+    )
+    assert list(got) == ["t", "b", "z"]
+    assert got["b"] == got["z"] == "headers only, via t"
+
+
+def test_fallback_reports_read_assertions_from_root_log():
+    stdout = (
+        "Processing macro\n"
+        "/x/gcc/c++/14.2.0/array:208:1: runtime error: libstdc++ assertion '__n < this->size()' failed in f\n"
+        "    #0 0x7f01 in g /x/co/p/A.cc:9\n"
+        "\n"
+        "/x/co/p/B.cc:4:2: runtime error: load of null pointer of type 'int'\n"
+        "ordinary line\n"
+    )
+    (found,) = run.fallback_reports(stdout)
+    assert found.message.startswith(report.ASSERTION) and found.frames[0].line == 9
+    assert run.fallback_reports("nothing\n") == []
+
+
+def test_unwritable_findings_json_is_1_not_2(tmp_path, monkeypatch, capsys):
+    # the run did run: only its findings file is lost
+    _past_the_build(tmp_path, monkeypatch)
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: run.subprocess.CompletedProcess(args, 0))
+    real = Path.write_text
+
+    def full_disk(self, *args, **kwargs):
+        if self.name == "findings.json":
+            raise OSError(28, "No space left on device")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", full_disk)
+    assert run.main(["--chain", "kfp"]) == 1
+    assert "findings.json" in capsys.readouterr().err

@@ -178,3 +178,17 @@ def test_sample_end_to_end():
         (None, "Block.h", 120, "ubsan"),
     ]
     assert rows[2].finding.file == "offline/packages/trackbase/TrkrDefs.h"
+
+
+FLAT = Roots(checkout="/x/co", packages=[TRACKBASE], installed={"Top.h": TRACKBASE})
+
+
+def test_flat_installed_header():
+    # include_HEADERS = Top.h installs straight into include/
+    for path in ("/x/install/include/Top.h", "/x/offline_main/include/Top.h"):
+        assert package_of(path, FLAT) == TRACKBASE, path
+    text = "/x/install/include/Top.h:7:3: runtime error: load of null pointer of type 'int'\n"
+    (row,) = group(parse_ubsan(text), FLAT, set())
+    assert (row.package, row.finding.file) == (TRACKBASE, f"{TRACKBASE}/Top.h")
+    assert package_of("/x/offline_main/include/eigen3/Top.h", FLAT) is None  # more parts after include/
+    assert package_of("/x/include/other/include/Top.h", FLAT) == TRACKBASE  # the last include/ wins

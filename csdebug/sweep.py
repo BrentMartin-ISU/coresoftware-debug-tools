@@ -235,7 +235,9 @@ def _relative_dir(repo: Path, name: str) -> str:
 
 def packages(repo: Path) -> list[str]:
     """Every folder of the checkout with a Makefile.am and at least one .cc directly in it."""
-    found = (m.parent for m in repo.rglob("Makefile.am") if not any(part.startswith(".") for part in m.parts))
+    found = (
+        m.parent for m in repo.rglob("Makefile.am") if not any(p.startswith(".") for p in m.relative_to(repo).parts)
+    )
     return sorted(f.relative_to(repo).as_posix() for f in found if any(f.glob("*.cc")))
 
 

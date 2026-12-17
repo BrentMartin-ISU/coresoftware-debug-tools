@@ -2,7 +2,9 @@
 
 Bug hunting for [sPHENIX coresoftware](https://github.com/sPHENIX-Collaboration/coresoftware): the clang static
 analyzer over every package of a coresoftware checkout, rebuilt bug cases that show what it can and cannot see, an
-audit of every hit (a verdict per hit, kept in `audit/`), and a write-up of the lot.
+audit of every hit (a verdict per hit, kept in `audit/`), and a write-up of the lot. A runtime analyzer runs a
+reconstruction chain on an sPHENIX node with runtime checks compiled in, and reports the errors it finds (see
+"Runtime analyzer (cluster)").
 
 It started in a personal tool branch (dev-tools, commit `40ebee4e9`) and is being reshaped into a tool anyone in the
 collaboration can install and run.
@@ -13,6 +15,7 @@ Linux with the sPHENIX stack on CVMFS (an sPHENIX node, a VM or a Linux containe
 clang-tidy and the release headers. Python 3.12 or newer; nothing outside the standard library.
 Windows: run everything inside WSL.
 macOS: development without the stack (see Setup).
+The runtime analyzer also needs an EL9 sPHENIX node (see its section): WSL or a VM with CVMFS is not enough.
 
 ## Setup
 
@@ -22,12 +25,12 @@ python3 coresoftware-debug-tools/install.py
 ```
 
 `install.py` makes `.venv` in the clone, installs the hash-pinned development tools and the `csdebug` command into it,
-installs the commit hooks (scrub, ruff), copies `config.example.toml` to `config.local.toml` (release, stack location,
+installs the commit hooks (scrub, ruff, basedpyright type check), copies `config.example.toml` to `config.local.toml` (release, stack location,
 private names; an existing one is kept) and reports the analyzer tools it finds. Run it again after a pull that
 changes `requirements-dev.txt`; it is safe to rerun. It never installs system packages: it prints the line to run.
 `csdebug` is in `.venv/bin`: activate the venv, or add that folder to PATH.
 
-macOS (development): the fast tests, the hooks and `csdebug cases` work. `install.py` sets `STACK = "none"` and, when
+macOS (development, macOS 13 or later: the type checker's Node has no older build): the fast tests, the hooks and `csdebug cases` work. `install.py` sets `STACK = "none"` and, when
 LLVM 20 is missing, prints the `brew install llvm@20` line. `sweep` and the stack tests need the CVMFS stack (Linux).
 
 Committing from Windows: install the hooks with a Windows `pre-commit` instead (`pre-commit install` in this folder);
@@ -46,6 +49,76 @@ csdebug <sub> --help                      # each one's options
 
 Outputs (compile_commands.json, baselines, last runs) go to `~/.cache/csdebug/<checkout>-<hash>/`
 (`$XDG_CACHE_HOME/csdebug` when that is set), one folder per checkout.
+
+`csdebug runtime` runs on an sPHENIX node only: see "Runtime analyzer (cluster)" below.
+
+## Runtime analyzer (cluster)
+
+`csdebug runtime` rebuilds a chain's packages with runtime checks (UBSan and C++ assertions), runs the chain and
+reports every runtime error by package and Fun4All module. It needs an EL9 sPHENIX node with the stack on CVMFS.
+Builds and runs go into the clone's `out/` folder: clone where there is space, not in your home folder.
+
+1. On the node, set up the stack, then clone this repository beside your coresoftware checkout and install it:
+
+   ```bash
+   source /cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/opt/sphenix/core/bin/sphenix_setup.sh -n ana
+   git clone <this repository> coresoftware-debug-tools && python3 coresoftware-debug-tools/install.py
+   source coresoftware-debug-tools/.venv/bin/activate
+   ```
+
+   `csdebug` runs on the newest `ana` release, whatever release the shell has. To pin one, set `SPHENIX_RELEASE` in
+   `config.local.toml`.
+
+2. Go to your coresoftware checkout:
+
+   ```bash
+   cd <your coresoftware checkout>
+   ```
+
+3. Prove the checks work on this node. This runs the rebuilt bug cases (from any folder):
+
+   ```bash
+   csdebug runtime --cases
+   ```
+
+   It ends with `runtime cases: N ok, 0 failed`. Exit 0: all ok. Exit 1: a case failed. Exit 2: the cases could not run.
+
+4. Edit the values block at the top of `../coresoftware-debug-tools/chains/kfp/Fun4All_HF.C` (marked
+   `values: edit here`): the streaming-DST list, the kappa CSV and its first and last run. Use absolute paths.
+   See [chains/README.md](chains/README.md).
+
+5. Run the chain. This runs 10 events of the list:
+
+   ```bash
+   csdebug runtime --chain kfp -- 10
+   ```
+
+   Everything after `--` goes to the macro. A string needs its C++ quotes: `-- 10 '"/path/my.list"'`.
+   `--package <path>` (repeatable) also rebuilds that package. The other chain is `--chain jets`.
+
+6. Read the results in `out/<checkout>-<hash>/runtime/runs/<time>/` (in the clone): `findings.json` (the findings),
+   `root.log` (the macro's output) and `ubsan.*` (the raw reports). The run prints the folder and a summary.
+   The canary is a planted error: `canary: reported` means the checks were active.
+
+   | Status | Meaning |
+   | --- | --- |
+   | `checked` | The checked build was loaded, and at least one of its Fun4All modules ran (if it has any). |
+   | `checked (ran: unknown)` | The checked build was loaded. The macro did not say which modules ran. |
+   | `loaded but never ran` | The checked build was loaded, but none of its modules ran. Its lack of findings says little. |
+   | `release copy loaded` | The release's library ran instead, or as well. Not checked. |
+   | `not loaded` | One of its libraries was never loaded. |
+   | `unknown (...)` | The run cannot tell. The reason is in brackets, for example that the macro ended early. |
+   | `headers only, via <package>` | Not rebuilt. A report in one of its headers came through `<package>`. |
+
+   `MIXED: N headers differ from the release` means the checkout and the release differ. Findings are then marked
+   `suspect`.
+
+   Exit codes:
+   - 0: the run finished, the canary reported, and every package is `checked`, `checked (ran: unknown)`,
+     `loaded but never ran` or `headers only`. Read the count: 0 does not mean there are no findings.
+   - 1: not proven. The canary is missing, a package is `release copy loaded`, `not loaded` or `unknown`, the macro
+     failed, crashed or timed out, or `findings.json` could not be written. The findings so far are still printed.
+   - 2: the run could not start (setup, build or chain file). The line says why.
 
 ## Tests
 

@@ -1,0 +1,213 @@
+"""Builds for the runtime analyzer: each named package with its own autotools build plus the pass's check flags,
+installed into the pass's folder in the cache (loaded ahead of the release at run time), and the canary.
+
+One pass for now, ubsan: recoverable UBSan (it reports and goes on), with debug info and frame pointers so its stack
+traces name functions, plus recoverable libstdc++ assertions (csdebug_assert.h: container bounds, which UBSan can't
+see through std::array and std::vector operator[]; logged by libcsdebug_assert, linked into every checked package).
+<cache>/<checkout>/runtime/ubsan/ holds build/<package>/, install/, logs/<package>.log and config.site.
+
+The flags reach configure through config.site, not the environment: the stack's CONFIG_SITE sets CXXFLAGS and
+LDFLAGS outright, overwriting the environment's, so the pass writes its own site file that reads the stack's and then
+adds its flags. Each installed library is then checked for UBSan's handlers, so a build without the checks is refused
+instead of passing for checked (the canary, built apart, can't tell).
+"""
+
+import os
+import re
+import shutil
+import signal
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+
+from csdebug import compile_commands, settings
+from csdebug.runtime import layout
+
+PASS = "ubsan"  # noqa: S105 (the pass's name, not a password)
+CXXFLAGS = "-fsanitize=undefined -fno-omit-frame-pointer -g -O1"
+LDFLAGS = "-fsanitize=undefined"
+CANARY_FILE = "canary.cc"
+CANARY_LIB = "libcsdebug_canary.so"
+ASSERT_HEADER = "csdebug_assert.h"
+ASSERT_FILE = "assert_handler.cc"
+ASSERT_LIB = "libcsdebug_assert.so"
+ASSERT_LOG = "ubsan.assert"  # in the run folder, so the ubsan.* logs include it
+SITE_FILE = "config.site"  # in the pass folder: the stack's site file plus the pass's flags
+SHELL_TEXT = re.compile(r'["$`\\\n]')  # what a double-quoted path in config.site would not keep as text
+STEP_TIMEOUT = 3 * 3600  # one configure, make or install step; a hung build stops here
+# The canary's stack frame, with a function name: plain, or demangled inside its unnamed namespace
+# ("(anonymous namespace)::csdebug_canary()"); on one line.
+CANARY_FRAME = re.compile(r"#\d+ 0x[0-9a-f]+ in [^\n]*csdebug_canary[^\n]*canary\.cc:\d+")
+
+
+class BuildError(Exception):
+    """A build step failed; the message names the package and its log."""
+
+
+def pass_dir(checkout: Path) -> Path:
+    """The clone's out/ (gitignored), not ~/.cache: the cluster's home quota is too small for the builds and runs."""
+    return settings.ROOT / "out" / compile_commands.out_dir(checkout).name / "runtime" / PASS
+
+
+def reset_install(folder: Path) -> None:
+    """A fresh install/ for this run: a package an earlier run built (an extra --package) must not stay ahead of
+    the release."""
+    shutil.rmtree(folder / "install", ignore_errors=True)
+    (folder / "install").mkdir(parents=True)
+
+
+def assert_flags() -> str:
+    """C++ only: libstdc++'s assertions on, made recoverable by the force-included header."""
+    return f"-D_GLIBCXX_ASSERTIONS -include {Path(__file__).resolve().parent / ASSERT_HEADER}"
+
+
+def build_env(env: Mapping[str, str], install: Path) -> dict[str, str]:
+    """The stack's environment with the pass's flags, and the install folder ahead of the release, so a checked
+    package builds against the checked packages built before it. Every link gets the assertion handler (LIBS:
+    configure's own test links too, so build_assert_handler runs before the first package)."""
+    out = dict(env)
+
+    def first(name: str, value: str, sep: str = " ") -> None:
+        out[name] = value + (sep + env[name] if env.get(name) else "")
+
+    first("CXXFLAGS", f"{CXXFLAGS} {assert_flags()}")
+    first("CFLAGS", CXXFLAGS)
+    first("LDFLAGS", f"{LDFLAGS} -L{install}/lib")
+    first("LIBS", "-lcsdebug_assert")
+    first("CPPFLAGS", f"-I{install}/include")
+    first("LD_LIBRARY_PATH", f"{install}/lib", ":")
+    first("PATH", f"{install}/bin", ":")
+    out["CONFIG_SITE"] = str(install.parent / SITE_FILE)
+    return out
+
+
+def site_text(stack_site: str | None, install: Path) -> str:
+    """The pass's config.site: the stack's (its -std=c++20 and --enable-new-dtags) first, then the pass's flags,
+    which the stack's would otherwise overwrite."""
+    lines = ["# csdebug runtime: the stack's site file, then the pass's flags (the stack's sets them outright)"]
+    if stack_site:
+        lines.append(f'test -r "{stack_site}" && . "{stack_site}"')
+    lines += [
+        f'CXXFLAGS="$CXXFLAGS {CXXFLAGS} {assert_flags()}"',
+        f'CFLAGS="$CFLAGS {CXXFLAGS}"',
+        f'LDFLAGS="$LDFLAGS {LDFLAGS} -L{install}/lib"',
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_site(folder: Path, env: Mapping[str, str]) -> Path:
+    """Write the pass's config.site into the pass folder, reading the stack's CONFIG_SITE from env (never itself)."""
+    site = folder / SITE_FILE
+    stack_site = env.get("CONFIG_SITE")
+    if stack_site and Path(stack_site) == site:
+        stack_site = None
+    for path in (stack_site or "", str(folder / "install")):
+        if SHELL_TEXT.search(path):
+            raise BuildError(
+                f"config.site is shell source: {path!r} has a character it would run, not keep ({SHELL_TEXT.pattern})"
+            )
+    site.parent.mkdir(parents=True, exist_ok=True)
+    site.write_text(site_text(stack_site, folder / "install"), encoding="utf-8")
+    return site
+
+
+def has_ubsan(nm_output: str) -> bool:
+    """True when `nm -D` output names a UBSan handler: the library was compiled with the checks."""
+    return "__ubsan_handle_" in nm_output
+
+
+def built_with_ubsan(readelf_output: str) -> bool:
+    """True when `readelf --debug-dump=info --dwarf-depth=1` shows GCC's record of -fsanitize=undefined on every C++
+    source file of the library, and on at least one: for a library with no check to make, so no handler call."""
+    producers = [line for line in readelf_output.splitlines() if "DW_AT_producer" in line and "GNU C++" in line]
+    return bool(producers) and all("-fsanitize=undefined" in line for line in producers)
+
+
+def check_instrumented(checkout: Path, package: str, install: Path, env: Mapping[str, str]) -> None:
+    """Every library the package installs must call UBSan's handlers or, with no check to make, record the flag in its
+    debug info; one that does neither was built without the checks."""
+    for name in layout.libraries(checkout, package):
+        lib = install / "lib" / f"{name}.so"
+        if not lib.is_file():
+            raise BuildError(f"{package}: {lib.name} was not installed")
+        nm = subprocess.run(["nm", "-D", str(lib)], env=dict(env), capture_output=True, text=True, timeout=300)
+        if not has_ubsan(nm.stdout) and not _flags_recorded(lib, env):
+            raise BuildError(f"{package}: {lib.name} has no UBSan checks: the pass's flags did not reach its build")
+
+
+def _flags_recorded(lib: Path, env: Mapping[str, str]) -> bool:
+    command = ["readelf", "--debug-dump=info", "--dwarf-depth=1", str(lib)]
+    info = subprocess.run(command, env=dict(env), capture_output=True, text=True, timeout=300)
+    return built_with_ubsan(info.stdout)
+
+
+def _log_name(package: str) -> str:
+    return package.replace("/", "_") + ".log"
+
+
+def _steps(steps: list[list[str]], cwd: Path, env: Mapping[str, str], log: Path, what: str) -> None:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as out:
+        for step in steps:
+            out.write(f"$ {' '.join(step)}\n")
+            out.flush()
+            # its own process group, so a timeout stops make's children too, not only make
+            p = subprocess.Popen(
+                step, cwd=cwd, env=dict(env), stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+            )
+            try:
+                returncode = p.wait(timeout=STEP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                raise BuildError(f"{what}: {step[0]} timed out after {STEP_TIMEOUT} s (log: {log})") from None
+            except BaseException:  # Ctrl-C reaches only us (the step has its own session): stop the step too
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                raise
+            if returncode != 0:
+                raise BuildError(f"{what}: {Path(step[0]).name} failed (exit {returncode}; log: {log})")
+
+
+def build_package(checkout: Path, package: str, folder: Path, env: Mapping[str, str], jobs: int) -> None:
+    """autogen.sh --prefix=<install>, make, make install, in a fresh build/<package> folder; then the check that its
+    libraries carry the UBSan checks."""
+    install = folder / "install"
+    write_site(folder, env)
+    work = folder / "build" / package.replace("/", "_")
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    log = folder / "logs" / _log_name(package)
+    log.unlink(missing_ok=True)
+    steps = [
+        [str(checkout / package / "autogen.sh"), f"--prefix={install}"],
+        ["make", f"-j{jobs}"],
+        ["make", "install"],
+    ]
+    _steps(steps, work, build_env(env, install), log, package)
+    check_instrumented(checkout, package, install, env)
+
+
+def build_canary(folder: Path, env: Mapping[str, str]) -> Path:
+    """The canary library, built with the pass's flags into install/lib."""
+    out = folder / "install" / "lib" / CANARY_LIB
+    out.parent.mkdir(parents=True, exist_ok=True)
+    source = Path(__file__).resolve().parent / CANARY_FILE
+    log = folder / "logs" / "canary.log"
+    log.unlink(missing_ok=True)
+    command = ["g++", "-shared", "-fPIC", *CXXFLAGS.split(), "-o", str(out), str(source), *LDFLAGS.split()]
+    _steps([command], folder, env, log, "canary")
+    return out
+
+
+def build_assert_handler(folder: Path, env: Mapping[str, str]) -> Path:
+    """The assertion handler library, into install/lib. -lubsan: it calls UBSan's symbolizer, and a shared library
+    doesn't get the runtime from -fsanitize=undefined alone."""
+    out = folder / "install" / "lib" / ASSERT_LIB
+    out.parent.mkdir(parents=True, exist_ok=True)
+    source = Path(__file__).resolve().parent / ASSERT_FILE
+    log = folder / "logs" / "assert_handler.log"
+    log.unlink(missing_ok=True)
+    command = ["g++", "-shared", "-fPIC", *CXXFLAGS.split(), "-o", str(out), str(source), *LDFLAGS.split(), "-lubsan"]
+    _steps([command], folder, env, log, "assertion handler")
+    return out

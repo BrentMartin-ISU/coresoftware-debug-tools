@@ -44,7 +44,7 @@ def read_result() -> dict | None:
         return None
     try:
         result = json.loads(path.read_text(encoding="utf-8"))
-        result["ok"], result["release"], result["failed"]  # noqa: B018 (the fields the done-check reads)
+        _ = result["ok"], result["release"], result["failed"]  # the fields the done-check reads: a KeyError here
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise RuntimeError(f"cases result unreadable ({path}): {e}") from None
     return result

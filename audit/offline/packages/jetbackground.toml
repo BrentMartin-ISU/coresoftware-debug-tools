@@ -1,0 +1,21 @@
+[[hit]]
+source = "runtime"
+file = "offline/packages/jetbackground/BeamBackgroundFilterAndQA.cc"
+check = "assert"
+message = "libstdc++ assertion '__n < this->size()' failed in constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = BeamBackgroundFilterAndQADefs::Tower; long unsigned int _Nm = 64; reference = BeamBackgroundFilterAndQADefs::Tower&; size_type = long unsigned int]"
+count = 1
+verdict = "real"
+reason = "StreakSidebandFilter.cc:82-83: getAdjacentDown(0) returns towers.front().size() (64), not size() - 1, so the phi-bin-0 neighbour read at :103 is towers[iEta][64], one past the std::array<Tower, 64>; it runs when a phi-bin-0 tower passes the streak cut. Fix: return size() - 1 for phi == 0. (The presentation's bug.) The report lands on BeamBackgroundFilterAndQA.cc:362 (the virtual ApplyFilter call) because the assertion handler prints only the innermost frame of an inlined chain; the read itself is StreakSidebandFilter.cc:103."
+who = "Claude (draft)"
+date = "2026-12-14"
+
+[[hit]]
+source = "runtime"
+file = "offline/packages/jetbackground/StreakSidebandFilter.cc"
+check = "ubsan"
+message = "load of value N, which is not a valid value for type 'bool'"
+count = 1
+verdict = "real"
+reason = "StreakSidebandFilter.cc:82-83: getAdjacentDown(0) returns towers.front().size() (64), not size() - 1, so the phi-bin-0 neighbour read at :103 is towers[iEta][64], one past the std::array<Tower, 64>; it runs when a phi-bin-0 tower passes the streak cut. Fix: return size() - 1 for phi == 0. (The presentation's bug.) This report is the same read: the garbage past the array is read as Tower::isGood at :212 (called from :103)."
+who = "Claude (draft)"
+date = "2026-12-14"

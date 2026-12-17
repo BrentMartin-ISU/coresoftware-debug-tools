@@ -1,0 +1,48 @@
+/x/tools/csdebug/runtime/canary.cc:12:11: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+    #0 0x7f0000000101 in csdebug_canary /x/tools/csdebug/runtime/canary.cc:12
+    #1 0x7f0000000102 in dlopen_doit (/usr/lib64/libc.so.6+0x878fb) (BuildId: 0123456789abcdef)
+    #2 0x7f0000000103  (<unknown module>)
+
+/x/offline_main/include/phool/getClass.h:41:37: runtime error: downcast of address 0x0000aaaa0001 which does not point to an object of type 'PHIODataNode'
+0x0000aaaa0001: note: object is of type 'PHIODataNode<PHObject>'
+ 00 00 00 00  10 20 30 40 50 60 00 00  10 a1 d2 dc 00 00 00 00  01 01 99 99 00 00 00 00  c8 96 d2 dc
+              ^~~~~~~~~~~~~~~~~~~~~~~
+              vptr for 'PHIODataNode<PHObject>'
+    #0 0x7f0000000201 in TrkrClusterIterationMap* findNode::getClass<TrkrClusterIterationMap>(PHCompositeNode*, std::string const&) /x/offline_main/include/phool/getClass.h:41
+    #1 0x7f0000000202 in TrackingIterationCounter::InitRun(PHCompositeNode*) /x/co/offline/packages/trackreco/TrackingIterationCounter.cc:45
+
+/x/offline_main/include/phool/getClass.h:44:52: runtime error: member call on address 0x0000aaaa0001 which does not point to an object of type 'PHDataNode'
+0x0000aaaa0001: note: object is of type 'PHIODataNode<PHObject>'
+ 00 00 00 00  10 20 30 40 50 60 00 00  10 a1 d2 dc 00 00 00 00  01 01 99 99 00 00 00 00  c8 96 d2 dc
+              ^~~~~~~~~~~~~~~~~~~~~~~
+              vptr for 'PHIODataNode<PHObject>'
+    #0 0x7f0000000301 in TrkrClusterIterationMap* findNode::getClass<TrkrClusterIterationMap>(PHCompositeNode*, std::string const&) /x/offline_main/include/phool/getClass.h:44
+    #1 0x7f0000000302 in TrackingIterationCounter::InitRun(PHCompositeNode*) /x/co/offline/packages/trackreco/TrackingIterationCounter.cc:45
+
+/x/co/offline/packages/trackreco/A.cc:12:5: runtime error: load of null pointer of type 'int'
+    #0 0x4f1 in PHSimpleVertexFinder::process_event(PHCompositeNode*) /x/co/offline/packages/trackreco/A.cc:12:5
+    #1 0x9a0 in Fun4AllServer::process_event() (/opt/lib/libfun4all.so+0x9a0)
+
+/x/install/include/trackbase/TrkrDefs.h:30:10: runtime error: shift exponent 40 is too large for 32-bit type 'unsigned int'
+    #0 0x7f0000000501 in TrkrDefs::getLayer(unsigned long) /x/install/include/trackbase/TrkrDefs.h:30
+    #1 0x7f0000000502 in PHSimpleVertexFinder::process_event(PHCompositeNode*) /x/co/offline/packages/trackreco/A.cc:20
+
+/x/offline_main/include/trackbase/ActsGeometry.h:34:12: runtime error: member access within null pointer of type 'struct ActsGeometry'
+    #0 0x7f0000000601 in ActsGeometry::geometry() /x/offline_main/include/trackbase/ActsGeometry.h:34
+    #1 0x7f0000000602 in ActsPropagator::makeTrackParams(SvtxTrackState*, int, std::shared_ptr<Acts::Surface const>) /x/co/offline/packages/trackreco/ActsPropagator.cc:109
+    #2 0x7f0000000603 in PHActsVertexPropagator::process_event(PHCompositeNode*) /x/co/offline/packages/trackreco/PHActsVertexPropagator.cc:61
+
+/x/offline_main/include/eigen3/Eigen/src/Core/Block.h:120:5: runtime error: misaligned address 0x7ffd00001234 for type 'double', which requires 16 byte alignment
+    #0 0x7f0000000701 in Eigen::Block<Eigen::Matrix<double, 3, 3>, 3, 1, true>::Block() /x/offline_main/include/eigen3/Eigen/src/Core/Block.h:120
+    #1 0x7f0000000702 in Fun4AllServer::process_event() (/opt/lib/libfun4all.so+0x9a0)
+
+/x/gcc/include/c++/14.2.0/array:208:1: runtime error: libstdc++ assertion '__n < this->size()' failed in constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = Defs::Tower; long unsigned int _Nm = 64]
+    #0 0x7f0000000801 in std::array<Defs::Tower, 64ul>::operator[](unsigned long) /x/gcc/include/c++/14.2.0/array:208
+    #1 0x7f0000000802 in <null> (/x/install/lib/libjetbackground.so+0x1a2b3)
+    #2 0x7f0000000803 in StreakSidebandFilter::ApplyFilter(PHCompositeNode*) /x/co/offline/packages/jetbackground/StreakSidebandFilter.cc:102
+    #3 0x7f0000000804 in BeamBackgroundFilterAndQA::process_event(PHCompositeNode*) /x/co/offline/packages/jetbackground/BeamBackgroundFilterAndQA.cc:134
+
+/x/co/offline/packages/jetbackground/StreakSidebandFilter.cc:212:36: runtime error: load of value 5, which is not a valid value for type 'bool'
+    #0 0x7f0000000901 in StreakSidebandFilter::IsNeighborNotStreaky(Defs::Tower const&) const /x/co/offline/packages/jetbackground/StreakSidebandFilter.cc:212
+    #1 0x7f0000000902 in StreakSidebandFilter::ApplyFilter(PHCompositeNode*) /x/co/offline/packages/jetbackground/StreakSidebandFilter.cc:103
+    #2 0x7f0000000903 in BeamBackgroundFilterAndQA::process_event(PHCompositeNode*) /x/co/offline/packages/jetbackground/BeamBackgroundFilterAndQA.cc:134

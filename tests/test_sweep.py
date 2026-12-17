@@ -356,7 +356,8 @@ def test_migration_moves_old_kfp_files(tmp_path, monkeypatch):
     old.parent.mkdir(parents=True)
     old.write_text("b", encoding="utf-8")
     last_run(old).write_text("l", encoding="utf-8")
-    assert "moved" in sweep.migrate(tmp_path)
+    moved = sweep.migrate(tmp_path)
+    assert moved is not None and "moved" in moved
     assert new.read_text(encoding="utf-8") == "b" and last_run(new).read_text(encoding="utf-8") == "l"
     assert not old.exists() and sweep.migrate(tmp_path) is None
     assert new.parent.name == "sweep" and new.name == "offline__packages__KFParticle_sPHENIX.json"
@@ -480,3 +481,12 @@ def test_list_packages_shows_done(tmp_path, monkeypatch, capsys):
     target.write_text(audit.stub_text([(("static", "pkg/A.cc", NULL, "m"), 1)], "d").replace('verdict = ""', 'verdict = "real"')
                       .replace('reason = ""', 'reason = "r"').replace('who = ""', 'who = "B"'), encoding="utf-8")  # fmt: skip
     assert listing(tmp_path, monkeypatch, capsys)[0].endswith(f", 0 without verdict, {blind} blind spots, done")
+
+
+def test_packages_under_a_hidden_ancestor(tmp_path):
+    checkout = tmp_path / ".work" / "co"
+    for package in ("offline/packages/a", "offline/.hidden/b"):
+        (checkout / package).mkdir(parents=True)
+        (checkout / package / "Makefile.am").write_text("")
+        (checkout / package / "x.cc").write_text("")
+    assert sweep.packages(checkout) == ["offline/packages/a"]

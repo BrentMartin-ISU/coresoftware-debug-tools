@@ -17,6 +17,7 @@ SUBCOMMANDS = {
     "audit": "verdict entries for the hits of a package's last sweep run",
     "writeup": "the write-up from the last runs, the cases result and the audits",
     "scrub": "no private names and no run output in the given files",
+    "runtime": "a chain run with its packages rebuilt with UBSan (cluster only)",
 }
 
 

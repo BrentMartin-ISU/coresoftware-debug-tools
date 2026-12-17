@@ -1,0 +1,411 @@
+"""csdebug/runtime/run.py: the run environment, macro output, statuses, summary and refusals
+(no build or run here: those need a cluster node)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from csdebug.runtime import report, run
+
+INSTALL = Path("/cache/co-1234/runtime/ubsan/install")
+RELEASE_LIB = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/release/release_ana/ana.590/lib"
+
+
+def test_run_env(tmp_path):
+    env = {"LD_LIBRARY_PATH": "/opt/lib", "ROOT_INCLUDE_PATH": "/opt/include", "PATH": "/usr/bin"}
+    out = run.run_env(env, INSTALL, tmp_path, INSTALL / "lib" / "libcsdebug_canary.so")
+    assert out["LD_LIBRARY_PATH"] == f"{INSTALL}/lib:/opt/lib"
+    assert out["ROOT_INCLUDE_PATH"] == f"{INSTALL}/include:/opt/include"
+    for option in ("print_stacktrace=1", "halt_on_error=0", f"log_path={tmp_path}/ubsan"):
+        assert option in out["UBSAN_OPTIONS"]
+    assert out["CSDEBUG_CANARY"] == f"{INSTALL}/lib/libcsdebug_canary.so"
+    assert out["CSDEBUG_ASSERT_LOG"] == f"{tmp_path}/ubsan.assert"
+    assert env["LD_LIBRARY_PATH"] == "/opt/lib"  # not changed
+
+
+def test_loaded_libs():
+    stdout = f"noise\nCSDEBUG_LIB {INSTALL}/lib/libtrack_reco.so.0.0.0\nCSDEBUG_LIB {RELEASE_LIB}/libtpc.so\nmore\n"
+    assert run.loaded_libs(stdout) == [f"{INSTALL}/lib/libtrack_reco.so.0.0.0", f"{RELEASE_LIB}/libtpc.so"]
+    assert run.loaded_libs("the macro exited early\n") is None
+
+
+def test_where_loaded():
+    libs = [f"{INSTALL}/lib/libtrack_reco.so.0", f"{RELEASE_LIB}/libtpc.so", f"{RELEASE_LIB}/libtpc_io.so"]
+    assert run.where_loaded("libtrack_reco", libs, INSTALL) == "ours"
+    assert run.where_loaded("libtpc", libs, INSTALL) == f"release ({RELEASE_LIB})"  # libtpc_io is another library
+    assert run.where_loaded("libcalo_reco", libs, INSTALL) == "not loaded"
+
+
+def test_ran_modules():
+    stdout = "CSDEBUG_RAN PHSimpleVertexFinder PHSimpleVertexFinder\nCSDEBUG_RAN KFP_pipi KFParticle_sPHENIX\nnoise\n"
+    assert run.ran_modules(stdout) == {
+        "PHSimpleVertexFinder": "PHSimpleVertexFinder",
+        "KFP_pipi": "KFParticle_sPHENIX",
+    }
+    assert run.ran_modules("no lines\n") is None
+
+
+def test_status_checked_and_release_copy():
+    libs = [f"{INSTALL}/lib/libtrack_reco.so.0"]
+    classes = {"PHSimpleVertexFinder": "offline/packages/trackreco"}
+    ran = {"PHSimpleVertexFinder": "PHSimpleVertexFinder"}
+    got = run.statuses(
+        ["offline/packages/trackreco"],
+        libs,
+        ran,
+        INSTALL,
+        {"offline/packages/trackreco": ["libtrack_reco"]},
+        classes,
+        {},
+    )
+    assert got["offline/packages/trackreco"] == "checked"
+    libs = [f"{RELEASE_LIB}/libtrack_reco.so"]
+    got = run.statuses(
+        ["offline/packages/trackreco"],
+        libs,
+        ran,
+        INSTALL,
+        {"offline/packages/trackreco": ["libtrack_reco"]},
+        classes,
+        {},
+    )
+    assert got["offline/packages/trackreco"] == "release copy loaded"
+
+
+def test_status_never_ran():
+    libs = [f"{INSTALL}/lib/libtrack_reco.so.0"]
+    classes = {"PHSimpleVertexFinder": "offline/packages/trackreco"}
+    got = run.statuses(
+        ["offline/packages/trackreco"],
+        libs,
+        {"KFP_pipi": "KFParticle_sPHENIX"},
+        INSTALL,
+        {"offline/packages/trackreco": ["libtrack_reco"]},
+        classes,
+        {},
+    )
+    assert got["offline/packages/trackreco"] == "loaded but never ran"
+    got = run.statuses(
+        ["offline/packages/trackreco"],
+        libs,
+        None,
+        INSTALL,
+        {"offline/packages/trackreco": ["libtrack_reco"]},
+        classes,
+        {},
+    )
+    assert got["offline/packages/trackreco"] == "checked (ran: unknown)"
+
+
+def test_status_library_only_loaded_is_checked():
+    # a package with no SubsysReco modules (e.g. a library-only package) can never "run" as a module;
+    # if its libraries loaded from the install, the checks are active.
+    got = run.statuses(
+        ["offline/packages/trackbase"],
+        [f"{INSTALL}/lib/libtrackbase.so.0"],
+        {"PHSimpleVertexFinder": "PHSimpleVertexFinder"},
+        INSTALL,
+        {"offline/packages/trackbase": ["libtrackbase"]},
+        {"PHSimpleVertexFinder": "offline/packages/trackreco"},
+        {},
+    )
+    assert got["offline/packages/trackbase"] == "checked"
+
+
+def test_status_unknown_when_macro_exited_early():
+    got = run.statuses(
+        ["offline/packages/trackreco"], None, None, INSTALL, {"offline/packages/trackreco": ["libtrack_reco"]}, {}, {}
+    )
+    assert got["offline/packages/trackreco"] == (
+        "unknown (no CSDEBUG_LIB lines: the macro ended early or lacks its csdebug block)"
+    )
+
+
+def test_status_headers_only():
+    got = run.statuses(
+        ["offline/packages/trackreco"],
+        [f"{INSTALL}/lib/libtrack_reco.so"],
+        {"PHSimpleVertexFinder": "PHSimpleVertexFinder"},
+        INSTALL,
+        {"offline/packages/trackreco": ["libtrack_reco"]},
+        {"PHSimpleVertexFinder": "offline/packages/trackreco"},
+        {"offline/packages/trackbase": "offline/packages/trackreco"},
+    )
+    assert got["offline/packages/trackbase"] == "headers only, via offline/packages/trackreco"
+
+
+def test_summary_crash_and_mixed():
+    lines = run.summary([], {"offline/packages/trackreco": "checked"}, ["trackbase/A.h", "trackbase/B.h"], True, -11)
+    text = "\n".join(lines)
+    assert text.splitlines()[0].startswith("MIXED: 2 headers differ from the release")
+    assert "crash (signal 11): possibly a header mismatch" in text
+    lines = run.summary([], {}, [], True, -11)
+    text = "\n".join(lines)
+    assert "crash (signal 11)" in text
+    assert "possibly a header mismatch" not in text
+
+
+def test_summary_canary_missing():
+    lines = run.summary([], {"offline/packages/trackreco": "checked"}, [], False, 0)
+    assert any("canary: MISSING" in line for line in lines)
+
+
+def test_summary_rows_and_quieted_counts():
+    from collections import Counter
+
+    from csdebug.finding import Finding
+    from csdebug.runtime.report import Row
+
+    finding = Finding(
+        "runtime", "offline/packages/trackreco/A.cc", 12, 5, "ubsan", "load of null pointer of type 'int'", ()
+    )
+    rows = [Row(finding, "offline/packages/trackreco", 3, ("PHSimpleVertexFinder",), False)]
+    lines = run.summary(
+        rows,
+        {"offline/packages/trackreco": "checked"},
+        [],
+        True,
+        0,
+        quieted=Counter({"canary": 1, "phool getClass cast": 2}),
+    )
+    text = "\n".join(lines)
+    assert "offline/packages/trackreco" in text
+    assert "PHSimpleVertexFinder" in text
+    assert "x3" in text
+    assert "quieted: canary: 1, phool getClass cast: 2" in text
+    assert "3 runtime errors" in text
+
+
+def test_off_cluster_exit_2(monkeypatch, capsys):
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args, **kwargs: ["problem one", "problem two"])
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "problem one" in err and "problem two" in err and "Traceback" not in err
+
+
+def test_chain_required(capsys):
+    assert run.main([]) == 2
+    assert "--chain" in capsys.readouterr().err
+
+
+def test_chain_and_cases_exclude_each_other(capsys):
+    assert run.main(["--chain", "kfp", "--cases"]) == 2
+    err = capsys.readouterr().err
+    assert "--chain" in err and "--cases" in err and err.count("\n") == 1
+
+
+@pytest.mark.parametrize("extra", [["--package", "p"], ["--", "100"]])
+def test_cases_takes_no_package_or_macro_arguments(extra, capsys):
+    assert run.main(["--cases", *extra]) == 2
+    err = capsys.readouterr().err
+    assert "--cases" in err and err.count("\n") == 1
+
+
+def test_cases_do_the_setup_check_first(monkeypatch, capsys):
+    from csdebug.runtime import cases
+
+    monkeypatch.setattr(run.settings, "load_config", lambda: {})
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args: ["problem one"])
+    monkeypatch.setattr(cases, "run_cases", lambda: pytest.fail("ran past the setup check"))
+    assert run.main(["--cases"]) == 2
+    assert "problem one" in capsys.readouterr().err
+
+
+def test_cases_return_the_cases_exit_code(monkeypatch):
+    from csdebug.runtime import cases
+
+    monkeypatch.setattr(run.settings, "load_config", lambda: {})
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args: [])
+    monkeypatch.setattr(cases, "run_cases", lambda: 1)
+    assert run.main(["--cases"]) == 1
+
+
+def test_bad_config_one_line(monkeypatch, capsys):
+    def bad():
+        raise ValueError("unknown key in config.local.toml: STAK")
+
+    monkeypatch.setattr(run.settings, "load_config", bad)
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "STAK" in err and "Traceback" not in err
+
+
+def test_where_loaded_both_copies_is_not_ours():
+    libs = [f"{INSTALL}/lib/libtrack_reco.so.0", f"{RELEASE_LIB}/libtrack_reco.so"]
+    assert run.where_loaded("libtrack_reco", libs, INSTALL).startswith("both")
+
+
+def test_status_both_copies_or_no_libraries():
+    statuses = run.statuses(
+        ["t"],
+        [f"{INSTALL}/lib/libtrack_reco.so", f"{RELEASE_LIB}/libtrack_reco.so"],
+        {"M": "M"},
+        INSTALL,
+        {"t": ["libtrack_reco"]},
+        {"M": "t"},
+        {},
+    )
+    assert statuses["t"] == "release copy loaded"
+    statuses = run.statuses(["t"], [f"{INSTALL}/lib/libx.so"], {"M": "M"}, INSTALL, {"t": []}, {"M": "t"}, {})
+    assert statuses["t"].startswith("unknown")
+
+
+def test_checkout_lock_refuses_a_second_run(tmp_path):
+    with run.checkout_lock(tmp_path):
+        with pytest.raises(RuntimeError, match="another"):
+            with run.checkout_lock(tmp_path):
+                pass
+    with run.checkout_lock(tmp_path):  # released after the first
+        pass
+
+
+def _past_the_build(tmp_path, monkeypatch):
+    """main with everything up to the macro run stubbed out."""
+    chain = run.setup.Chain("kfp", tmp_path, tmp_path / "m.C", (), "")
+    monkeypatch.setattr(run.settings, "load_config", lambda: {})
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args: [])
+    monkeypatch.setattr(run, "check_checkout", lambda checkout: None)
+    monkeypatch.setattr(run.stack, "release", lambda: "ana.590")
+    monkeypatch.setattr(run.stack, "stack_env", lambda release: {"OFFLINE_MAIN": str(tmp_path)})
+    monkeypatch.setattr(run.setup, "load_chain", lambda name, checkout: chain)
+    monkeypatch.setattr(run.layout, "differing_headers", lambda *args: [])
+    monkeypatch.setattr(run, "all_packages", lambda checkout: [])
+    monkeypatch.setattr(run.build, "pass_dir", lambda checkout: tmp_path / "ubsan")
+    for step in ("reset_install", "build_canary", "build_assert_handler"):
+        monkeypatch.setattr(run.build, step, lambda *args: tmp_path / "canary.so")
+
+
+def test_the_release_is_recorded(tmp_path, monkeypatch, capsys):
+    _past_the_build(tmp_path, monkeypatch)  # the default release moves, so each run says which one it used
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: run.subprocess.CompletedProcess(args, 0))
+    run.main(["--chain", "kfp"])
+    (found,) = tmp_path.glob("runs/*/findings.json")
+    assert json.loads(found.read_text(encoding="utf-8"))["run"]["release"] == "ana.590"
+    assert "ana.590" in capsys.readouterr().out
+
+
+def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
+    # past the build: a missing root.exe (or a full disk making the run folder) is "could not run", not a traceback
+    _past_the_build(tmp_path, monkeypatch)
+
+    def no_root(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "root.exe")
+
+    monkeypatch.setattr(run.subprocess, "run", no_root)
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "root.exe" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("order", [["liba", "libb"], ["libb", "liba"]])
+def test_status_release_copy_beats_not_loaded(order):
+    # liba is not loaded at all, libb loaded from the release: the release copy must show, in either order
+    got = run.statuses(["t"], [f"{RELEASE_LIB}/libb.so"], {"M": "M"}, INSTALL, {"t": order}, {"M": "t"}, {})
+    assert got["t"] == "release copy loaded"
+    got = run.statuses(["t"], [f"{INSTALL}/lib/libb.so"], {"M": "M"}, INSTALL, {"t": order}, {"M": "t"}, {})
+    assert got["t"] == "not loaded"
+
+
+GOOD = ["checked", "checked (ran: unknown)", "loaded but never ran", "headers only, via offline/packages/trackreco"]
+
+
+@pytest.mark.parametrize("status", GOOD)
+def test_exit_code_good_statuses(status):
+    assert run.exit_code({"p": status}, True, 0) == 0
+
+
+@pytest.mark.parametrize(
+    "status", ["release copy loaded", "not loaded", "unknown (no libraries found in its Makefile.am)"]
+)
+def test_exit_code_unproven_status_is_1(status):
+    assert run.exit_code({"p": "checked", "q": status}, True, 0) == 1
+
+
+def test_exit_code_canary_and_returncode():
+    assert run.exit_code({"p": "checked"}, False, 0) == 1
+    assert run.exit_code({"p": "checked"}, True, 3) == 1
+    assert run.exit_code({"p": "checked"}, True, -11) == 1
+
+
+def test_ran_modules_skips_a_cut_off_line():
+    stdout = "CSDEBUG_RAN A A\nCSDEBUG_RAN B\nCSDEBUG_RAN\nCSDEBUG_RAN C Tmpl<int, int>\nCSDEBUG_RAN D"
+    assert run.ran_modules(stdout) == {"A": "A", "C": "Tmpl<int, int>"}
+    assert run.ran_modules("CSDEBUG_RAN B\n") is None
+
+
+def test_header_hits_maps_the_owner_of_the_reports_own_location():
+    from csdebug.clang_tidy import Note
+    from csdebug.runtime.report import Report, Roots
+
+    everywhere = Roots("/x/co", ["a/checked", "b/unchecked"], {"unchecked/U.h": "b/unchecked"})
+    roots = Roots("/x/co", ["a/checked"], {})
+    first = Report("/x/install/include/unchecked/U.h", 5, 1, "m", (Note("/x/co/a/checked/A.cc", 1, 1, "f"),))
+    own = Report("/x/co/a/checked/C.cc", 3, 1, "m3", ())
+    assert run.header_hits([first, own], ["a/checked"], roots, everywhere) == {"b/unchecked": "a/checked"}
+    lone = Report("/x/install/include/unchecked/U.h", 5, 1, "m", ())  # no checked caller: placed nowhere
+    assert run.header_hits([lone], ["a/checked"], roots, everywhere) == {}
+
+
+def test_header_hits_reads_every_report_in_either_order():
+    from csdebug.clang_tidy import Note
+    from csdebug.runtime.report import Report, Roots
+
+    everywhere = Roots(
+        "/x/co", ["a/one", "a/two", "b/u1", "b/u2"], {"u1/U.h": "b/u1", "u2/U.h": "b/u2", "one/O.h": "a/one"}
+    )
+    roots = Roots("/x/co", ["a/one", "a/two"], {})
+
+    def make(header, caller):
+        return Report(f"/x/install/include/{header}", 5, 1, "same", (Note(f"/x/co/{caller}", 1, 1, "f"),))
+
+    reports = [make("u1/U.h", "a/one/A.cc"), make("u2/U.h", "a/one/A.cc")]
+    both = {"b/u1": "a/one", "b/u2": "a/one"}
+    assert run.header_hits(reports, ["a/one", "a/two"], roots, everywhere) == both
+    assert run.header_hits(reports[::-1], ["a/one", "a/two"], roots, everywhere) == both
+    again = [make("u1/U.h", "a/one/A.cc"), make("u1/U.h", "a/two/A.cc")]
+    assert run.header_hits(again, ["a/one", "a/two"], roots, everywhere) == {"b/u1": "a/one"}  # the first wins
+
+
+def test_status_headers_only_after_the_rebuilt_ones_sorted():
+    got = run.statuses(
+        ["t"],
+        [f"{INSTALL}/lib/libt.so"],
+        {"M": "M"},
+        INSTALL,
+        {"t": ["libt"], "z": [], "b": []},
+        {"M": "t"},
+        {"z": "t", "b": "t"},
+    )
+    assert list(got) == ["t", "b", "z"]
+    assert got["b"] == got["z"] == "headers only, via t"
+
+
+def test_fallback_reports_read_assertions_from_root_log():
+    stdout = (
+        "Processing macro\n"
+        "/x/gcc/c++/14.2.0/array:208:1: runtime error: libstdc++ assertion '__n < this->size()' failed in f\n"
+        "    #0 0x7f01 in g /x/co/p/A.cc:9\n"
+        "\n"
+        "/x/co/p/B.cc:4:2: runtime error: load of null pointer of type 'int'\n"
+        "ordinary line\n"
+    )
+    (found,) = run.fallback_reports(stdout)
+    assert found.message.startswith(report.ASSERTION) and found.frames[0].line == 9
+    assert run.fallback_reports("nothing\n") == []
+
+
+def test_unwritable_findings_json_is_1_not_2(tmp_path, monkeypatch, capsys):
+    # the run did run: only its findings file is lost
+    _past_the_build(tmp_path, monkeypatch)
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: run.subprocess.CompletedProcess(args, 0))
+    real = Path.write_text
+
+    def full_disk(self, *args, **kwargs):
+        if self.name == "findings.json":
+            raise OSError(28, "No space left on device")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", full_disk)
+    assert run.main(["--chain", "kfp"]) == 1
+    assert "findings.json" in capsys.readouterr().err

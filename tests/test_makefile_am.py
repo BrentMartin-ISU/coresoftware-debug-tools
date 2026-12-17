@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from csdebug.makefile_am import cppflags, is_built
+from csdebug.makefile_am import cppflags, finds, is_built
 
 CORESOFTWARE = Path(__file__).resolve().parent.parent.parent / "coresoftware"
 STACK = {v: f"/{v.lower()}" for v in ("OFFLINE_MAIN", "ROOTSYS", "OPT_SPHENIX", "G4_MAIN", "XERCESCROOT", "XERCESROOT")}
@@ -65,6 +65,15 @@ def test_built_matches_whole_names():
     text = "libx_la_SOURCES = \\\n  MyFoo.cc \\\n  Bar.cc\n"
     assert is_built("Bar.cc", text) and is_built("MyFoo.cc", text)
     assert not is_built("Foo.cc", text)
+
+
+def test_built_when_the_makefile_finds_its_sources():
+    assert is_built("New.cc", "S = $(notdir $(wildcard $(srcdir)/*.cc))\n")
+    assert is_built("New.cc", "S = $(wildcard *.cc)\n") and is_built("New.cc", "S = ${wildcard ${srcdir}/*.cc}\n")
+    assert not is_built("New.cc", "# S = $(wildcard $(srcdir)/*.cc)\nS = Old.cc\n")  # a comment
+    assert not is_built("New.cc", "H = $(wildcard $(srcdir)/*.h)\n")  # headers only
+    assert not is_built("New.cc", "S = $(wildcard $(srcdir)/sub/*.cc) $(wildcard Old*.cc)\n")  # other files
+    assert finds("H = $(wildcard $(srcdir)/*.h)\n", ".h") and not finds("H = $(wildcard $(srcdir)/*.hpp)\n", ".h")
 
 
 def test_built_after_slash_or_paren():

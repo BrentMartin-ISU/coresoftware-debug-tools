@@ -1,5 +1,8 @@
 # Runtime analyzer (cluster only)
 
+**Status (2026-12-17): built.** Success item 3's list is written (section 8), and the `jets` rerun found its first bug.
+Success items 1 and 2 (runtime cases on a node, a fully checked KFP run) still wait for a cluster run.
+
 ## Why
 
 The static sweep doesn't see the bugs Brent found by hand on real data (vertex finder, streak filter, TPC clusterizer).
@@ -222,8 +225,8 @@ The static sweep's findings already use the same record, which is what makes the
 - **Inline functions that weren't inlined:** the call may bind to the release library's unchecked copy, so the same
   bug can report in one build and not another (exam Q1). This can't be controlled from outside the compiler, and is
   documented in the report's notes.
-- **Success item 3 is not yet written:** Brent will supply the list after the build. The risk is a target set after
-  the results. Check: the list is in this document before the first chain run.
+- **Success item 3 was written after the first run:** the plan was to fix the target before any results came in, but the
+  list was written 2026-12-14, after the first cluster run. The risk came true (section 8).
 
 ## Next (proposed 2026-12-14, not yet decided)
 

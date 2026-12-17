@@ -23,7 +23,7 @@ from pathlib import Path
 from csdebug import compile_commands, settings
 from csdebug.runtime import layout
 
-PASS = "ubsan"
+PASS = "ubsan"  # noqa: S105 (the pass's name, not a password)
 CXXFLAGS = "-fsanitize=undefined -fno-omit-frame-pointer -g -O1"
 LDFLAGS = "-fsanitize=undefined"
 CANARY_FILE = "canary.cc"

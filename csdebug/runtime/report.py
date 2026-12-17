@@ -152,7 +152,7 @@ def _relative(path: str, roots: Roots) -> str:
     return path
 
 
-def _place(report: Report, roots: Roots) -> tuple[str, int, int, str | None]:
+def place(report: Report, roots: Roots) -> tuple[str, int, int, str | None]:
     """(file, line, col, package) where the report lands; see the module docstring for the order."""
     if (package := package_of(report.file, roots)) and not report.message.startswith(ASSERTION):
         return _relative(report.file, roots), report.line, report.col, package
@@ -170,7 +170,7 @@ def group(reports: list[Report], roots: Roots, suspect_packages: set[str]) -> li
     """One row per finding key: packages in name order, then outside; inside each, by file and line."""
     rows: dict[tuple[str, str, str, str], Row] = {}
     for report in reports:
-        file, line, col, package = _place(report, roots)
+        file, line, col, package = place(report, roots)
         check = "assert" if report.message.startswith(ASSERTION) else "ubsan"
         evidence = ((Note(report.file, report.line, report.col, report.message), *report.frames),)
         finding = Finding("runtime", file, line, col, check, report.message, evidence)

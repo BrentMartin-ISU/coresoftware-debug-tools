@@ -80,17 +80,21 @@ def where_loaded(name: str, libs: list[str], install: Path) -> str:
     return f"release ({Path(theirs[0]).parent})" if theirs else "not loaded"
 
 
-def header_hits(rows: list[report.Row], checked: list[str], everywhere: report.Roots) -> dict[str, str]:
-    """For each unchecked package whose header a report is in, the checked package the row was placed in (the first).
-    `everywhere` lists every package of the checkout: group places such a report at its caller in a checked package."""
+def header_hits(
+    reports: list[report.Report], checked: list[str], roots: report.Roots, everywhere: report.Roots
+) -> dict[str, str]:
+    """For each unchecked package whose header a report is in, the checked package the report was placed in (the
+    first). Every report is read, not the merged rows: group keeps one report's evidence per row. `roots` places a
+    report as group does; `everywhere` lists every package of the checkout."""
     hits: dict[str, str] = {}
     checked_set = set(checked)
-    for row in rows:
-        if row.package is None or row.package not in checked_set:
+    for one in reports:
+        package = report.place(one, roots)[3]
+        if package is None or package not in checked_set:
             continue
-        owner = report.package_of(row.finding.evidence[0][0].path, everywhere)
+        owner = report.package_of(one.file, everywhere)
         if owner is not None and owner not in checked_set:
-            hits.setdefault(owner, row.package)
+            hits.setdefault(owner, package)
     return hits
 
 
@@ -312,7 +316,10 @@ def main(argv: list[str]) -> int:
         rows = report.group(kept, roots, set(packages) if mixed else set())
         classes = layout.module_classes(checkout, packages)
         reached = header_hits(
-            rows, packages, report.Roots(roots.checkout, everywhere, layout.header_owners(checkout, everywhere))
+            kept,
+            packages,
+            roots,
+            report.Roots(roots.checkout, everywhere, layout.header_owners(checkout, everywhere)),
         )
         libraries = {p: layout.libraries(checkout, p) for p in packages}
         package_statuses = statuses(

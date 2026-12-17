@@ -52,11 +52,22 @@ def host_problem(config: Mapping[str, str], os_release: Mapping[str, str]) -> st
 
 
 def setup_problems(
-    system: str, config: Mapping[str, str], env: Mapping[str, str], exists=os.path.exists, os_release=None
+    system: str,
+    config: Mapping[str, str],
+    env: Mapping[str, str],
+    exists=os.path.exists,
+    os_release=None,
+    clone: Path | None = None,
 ) -> list[str]:
     """One line per thing missing for a cluster run, each saying what to do; [] when the setup is right.
-    os_release: /etc/os-release's fields (read when None)."""
+    os_release: /etc/os-release's fields (read when None); clone: this clone's folder (settings.ROOT when None)."""
     problems = []
+    clone = settings.ROOT if clone is None else clone
+    if any(c.isspace() for c in str(clone)):
+        problems.append(
+            f"this clone's path holds whitespace ({clone}): the compiler flags and autotools split paths at spaces, "
+            "so clone it somewhere else"
+        )
     if system != "Linux":
         problems.append(f"the runtime analyzer runs only on an sPHENIX Linux node (this is {system})")
     elif config.get("STACK") != "none":

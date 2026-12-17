@@ -27,6 +27,15 @@ def test_off_cluster_problems():
     assert "Darwin" in text and "no sPHENIX stack" in text and "not set up" in text
 
 
+def test_clone_path_with_whitespace_is_named():
+    env = {"OFFLINE_MAIN": OFFLINE}
+    spaced = Path("/home/x y/coresoftware-debug-tools")
+    problems = setup.setup_problems("Linux", {}, env, exists=lambda p: True, os_release=EL9, clone=spaced)
+    assert len(problems) == 1 and "/home/x y/coresoftware-debug-tools" in problems[0] and "clone" in problems[0]
+    plain = Path("/home/x/coresoftware-debug-tools")
+    assert setup.setup_problems("Linux", {}, env, exists=lambda p: True, os_release=EL9, clone=plain) == []
+
+
 def test_stack_none_refused():
     problems = setup.setup_problems(
         "Linux", {"STACK": "none"}, {"OFFLINE_MAIN": OFFLINE}, exists=lambda p: True, os_release=EL9

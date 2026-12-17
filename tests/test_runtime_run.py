@@ -326,20 +326,35 @@ def test_ran_modules_skips_a_cut_off_line():
 
 def test_header_hits_maps_the_owner_of_the_reports_own_location():
     from csdebug.clang_tidy import Note
-    from csdebug.finding import Finding
-    from csdebug.runtime.report import Roots, Row
+    from csdebug.runtime.report import Report, Roots
 
     everywhere = Roots("/x/co", ["a/checked", "b/unchecked"], {"unchecked/U.h": "b/unchecked"})
-    first = Finding(
-        "runtime", "a/checked/A.cc", 1, 1, "ubsan", "m", ((Note("/x/install/include/unchecked/U.h", 5, 1, "m"),),)
+    roots = Roots("/x/co", ["a/checked"], {})
+    first = Report("/x/install/include/unchecked/U.h", 5, 1, "m", (Note("/x/co/a/checked/A.cc", 1, 1, "f"),))
+    own = Report("/x/co/a/checked/C.cc", 3, 1, "m3", ())
+    assert run.header_hits([first, own], ["a/checked"], roots, everywhere) == {"b/unchecked": "a/checked"}
+    lone = Report("/x/install/include/unchecked/U.h", 5, 1, "m", ())  # no checked caller: placed nowhere
+    assert run.header_hits([lone], ["a/checked"], roots, everywhere) == {}
+
+
+def test_header_hits_reads_every_report_in_either_order():
+    from csdebug.clang_tidy import Note
+    from csdebug.runtime.report import Report, Roots
+
+    everywhere = Roots(
+        "/x/co", ["a/one", "a/two", "b/u1", "b/u2"], {"u1/U.h": "b/u1", "u2/U.h": "b/u2", "one/O.h": "a/one"}
     )
-    second = Finding(
-        "runtime", "a/checked/B.cc", 1, 1, "ubsan", "m2", ((Note("/x/install/include/unchecked/U.h", 6, 1, "m"),),)
-    )
-    own = Finding("runtime", "a/checked/C.cc", 1, 1, "ubsan", "m3", ((Note("/x/co/a/checked/C.cc", 3, 1, "m"),),))
-    rows = [Row(f, "a/checked", 1, (), False) for f in (first, second, own)]
-    assert run.header_hits(rows, ["a/checked"], everywhere) == {"b/unchecked": "a/checked"}
-    assert run.header_hits([Row(first, None, 1, (), False)], ["a/checked"], everywhere) == {}
+    roots = Roots("/x/co", ["a/one", "a/two"], {})
+
+    def make(header, caller):
+        return Report(f"/x/install/include/{header}", 5, 1, "same", (Note(f"/x/co/{caller}", 1, 1, "f"),))
+
+    reports = [make("u1/U.h", "a/one/A.cc"), make("u2/U.h", "a/one/A.cc")]
+    both = {"b/u1": "a/one", "b/u2": "a/one"}
+    assert run.header_hits(reports, ["a/one", "a/two"], roots, everywhere) == both
+    assert run.header_hits(reports[::-1], ["a/one", "a/two"], roots, everywhere) == both
+    again = [make("u1/U.h", "a/one/A.cc"), make("u1/U.h", "a/two/A.cc")]
+    assert run.header_hits(again, ["a/one", "a/two"], roots, everywhere) == {"b/u1": "a/one"}  # the first wins
 
 
 def test_status_headers_only_after_the_rebuilt_ones_sorted():

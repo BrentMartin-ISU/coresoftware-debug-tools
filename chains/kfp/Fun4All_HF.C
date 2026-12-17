@@ -13,13 +13,14 @@
 
 #include <ffamodules/CDBInterface.h>
 
+#include <fun4all/DBInterface.h>  // csdebug: where an input's name points
 #include <fun4all/Fun4AllDstInputManager.h>
 #include <fun4all/Fun4AllDstOutputManager.h>
 #include <fun4all/Fun4AllInputManager.h>
 #include <fun4all/Fun4AllOutputManager.h>
 #include <fun4all/Fun4AllRunNodeInputManager.h>
-#include <fun4all/Fun4AllReturnCodes.h>  // csdebug: an aborted run exits 1
 #include <fun4all/Fun4AllServer.h>
+#include <fun4all/Fun4AllSyncManager.h>  // csdebug: tells an aborted run from used-up input
 
 #include <phool/recoConsts.h>
 #include <phgarfield/PHGarfield.h>
@@ -70,15 +71,12 @@ bool DoSeeding = false;
 bool DoFitting = false;
 
 // csdebug: the kind of DST from the file name only, so a folder name such as .../DST_TRKR_SEED_test/ cannot pick it.
-// "raw", "seed", "tracks" or "other"
+// "streaming", "combined", "seed", "tracks" or "other" (streaming and combined both start from raw hits)
 std::string csdebugDstKind(const std::string &path)
 {
     const std::string inputDST = path.substr(path.find_last_of('/') + 1);
-    if (inputDST.find("DST_STREAMING_EVENT") != std::string::npos
-     || inputDST.find("DST_COMBINED") != std::string::npos)
-    {
-        return "raw";
-    }
+    if (inputDST.find("DST_STREAMING_EVENT") != std::string::npos) return "streaming";
+    if (inputDST.find("DST_COMBINED") != std::string::npos) return "combined";
     if (inputDST.find("DST_TRKR_SEED") != std::string::npos) return "seed";
     if (inputDST.find("DST_TRKR_TRACKS") != std::string::npos) return "tracks";
     return "other";
@@ -88,7 +86,7 @@ void CheckDstType(const std::string inputPath)
 {
     // csdebug: the flags follow csdebugDstKind; "other" changes none
     const std::string kind = csdebugDstKind(inputPath);
-    if (kind == "raw")
+    if (kind == "streaming" || kind == "combined")
     {
         DoUnpacking = true;
         DoClustering = true;
@@ -116,6 +114,13 @@ void CheckDstType(const std::string inputPath)
 bool csdebugEndsWith(const std::string &name, const std::string &suffix)
 {
     return name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+// csdebug: an input that can't be opened ends the run before its first event, which would look like a clean run
+void csdebugStopUnopened(const std::string &filename)
+{
+    std::cout << "CSDEBUG_ERROR cannot open the input DST " << filename << std::endl;
+    gSystem->Exit(1);
 }
 
 std::string GetRunInfo(const std::string &filename)
@@ -232,9 +237,8 @@ void Fun4All_HF(const int nEvents = 500,
         // events, so every line gets its own input manager and they run in step (original behaviour).
         // Any other DST type: the lines are different segments of one stream, so a list with more
         // than one line goes into ONE input manager that reads the files one after the other.
-        // csdebug: the file name only, as in CheckDstType
-        const std::string firstBase = dstFiles[0].substr(dstFiles[0].find_last_of('/') + 1);
-        const bool groupIntoOneManager = dstFiles.size() > 1 && firstBase.find("DST_STREAMING_EVENT") == std::string::npos;
+        // csdebug: from firstKind, the kind of the file name only, as in CheckDstType
+        const bool groupIntoOneManager = dstFiles.size() > 1 && firstKind != "streaming";
 
         Fun4AllDstInputManager *listin = nullptr;
         int i = 0;
@@ -256,13 +260,16 @@ void Fun4All_HF(const int nEvents = 500,
                     listin = new Fun4AllDstInputManager("InputManager");
                     se->registerInputManager(listin);
                 }
+                // csdebug: opened only during the run, where a missing one is skipped; so look for it now (not a remote one)
+                const std::string located = DBInterface::instance()->location(dstFile);
+                if (located.find("://") == std::string::npos && gSystem->AccessPathName(located.c_str(), kReadPermission)) csdebugStopUnopened(dstFile);
                 listin->AddFile(dstFile);
             }
             else
             {
                 std::string inputname = "InputManager" + std::to_string(i);
                 auto *hitsin = new Fun4AllDstInputManager(inputname);
-                hitsin->fileopen(dstFile);
+                if (hitsin->fileopen(dstFile) != 0) csdebugStopUnopened(dstFile);  // csdebug
                 se->registerInputManager(hitsin);
             }
             i++;
@@ -283,7 +290,7 @@ void Fun4All_HF(const int nEvents = 500,
         CheckDstType(inputDST);
 
         auto *hitsin = new Fun4AllDstInputManager("InputManager");
-        hitsin->fileopen(inputDST);
+        if (hitsin->fileopen(inputDST) != 0) csdebugStopUnopened(inputDST);  // csdebug
         se->registerInputManager(hitsin);
     }
 
@@ -331,7 +338,7 @@ void Fun4All_HF(const int nEvents = 500,
         std::cout << "Input calo DST: " << calo_file << std::endl;
 
         auto hitsincalo = new Fun4AllDstInputManager("CaloInputManager");
-        hitsincalo->fileopen(calo_file);
+        if (hitsincalo->fileopen(calo_file) != 0) csdebugStopUnopened(calo_file);  // csdebug
         se->registerInputManager(hitsincalo);
     }
 
@@ -628,8 +635,16 @@ void Fun4All_HF(const int nEvents = 500,
     if (run_ee_reco) reconstruct_ee_mass();
 
     se->skip(nSkip);
-    // csdebug: kept so an aborted run exits 1; -1 (the input used up) and 0 (nEvents reached) are a full run
+    // csdebug: the status alone can't tell an aborted run: Fun4All sums the inputs' return codes, so two inputs ending
+    // in the same pass give -2, the value of ABORTRUN. An input that ends closes itself, so a module aborted the run
+    // (ABORTRUN or ABORTPROCESSING) when the status is not 0 and every input is still open. Read before End().
     const int csdebugRunStatus = se->run(nEvents);
+    bool csdebugAllInputsOpen = true;
+    for (const auto *manager : se->getSyncManager()->GetInputManagers())
+    {
+        if (!manager->IsOpen()) csdebugAllInputsOpen = false;
+    }
+    const bool csdebugAborted = csdebugRunStatus != 0 && csdebugAllInputsOpen;
     se->End();
     se->PrintTimer();
 
@@ -671,7 +686,7 @@ void Fun4All_HF(const int nEvents = 500,
     // ---- end csdebug ----
 
     // csdebug: an aborted run leaves incomplete ntuples, so none is published; they stay in their processing folders
-    if (csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN)
+    if (csdebugAborted)
     {
         std::cout << "The run was aborted, so the KFParticle outputs stay in their processing folders (not published)" << std::endl;
     }
@@ -699,5 +714,5 @@ void Fun4All_HF(const int nEvents = 500,
     }
 
     std::cout << "Finished" << std::endl;
-    gSystem->Exit(csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN ? 1 : 0);  // csdebug
+    gSystem->Exit(csdebugAborted ? 1 : 0);  // csdebug
 }

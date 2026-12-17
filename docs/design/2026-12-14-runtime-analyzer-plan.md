@@ -23,7 +23,7 @@ macros.
 
 ## Status and rules for the implementer (read first; updated 2026-12-14)
 
-**Done:** Tasks 1, 2, 3, 4, 4a, 5, 6, 7, 8, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
+**Done:** Tasks 1, 2, 3, 4, 4a, 5, 6, 7, 8, 9, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
 `run.py`, `canary.cc`, `csdebug_assert.h`, `assert_handler.cc`), `chains/kfp/` and `chains/jets/`. **Where this
 plan's text for a done task differs from the code, the code wins**: it was changed on purpose (F1–F15, Task 2 built
 without a `[modules]` table, and Brent's additions below). Read those files and `audit/known-issues.md` (its runtime
@@ -756,6 +756,46 @@ the earlier fixes do, and change nothing else. Every refusal prints one `CSDEBUG
 - [ ] **Step 2: Verify.** Run the fast suite, ruff and the scrub over all tracked and staged files. Expected: all
   pass, with timings reported.
 - [ ] **Step 3: Stage.** `git add -- README.md docs/design/2026-12-14-runtime-analyzer-design.md`
+
+### Task 9: CodeRabbit round 5
+
+Six findings on the pushed branch (45c998f), each checked against the code. Brent approved the fixes 2026-12-17.
+
+**Files:** `csdebug/runtime/{setup,run}.py`, `tests/test_runtime_{setup,run}.py`, `chains/kfp/Fun4All_HF.C`,
+`chains/jets/Fun4All_CaloJetProductionYear3.C`, `README.md`, `chains/README.md`.
+
+- [x] **R1, both macros: tell an aborted run from used-up input.** Fun4All sums the inputs' return codes, so two inputs
+  ending in the same pass give -2, the value of `ABORTRUN`: a complete run exits 1. And a module's `ABORTPROCESSING` (-4)
+  counts as a complete run. An input that ends closes itself, and a module runs only after every input was read. So,
+  directly after `se->run(nEvents)` and before `se->End()`:
+  `csdebugAborted` = the status is not 0 and every manager in `se->getSyncManager()->GetInputManagers()` has
+  `IsOpen()` true. Use it in place of every `csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN` test (kfp: publication and
+  exit; jets: exit). Include `<fun4all/Fun4AllSyncManager.h>`. Correct the old comment on the status, and drop the
+  `Fun4AllReturnCodes.h` include only if nothing else in that macro uses it. Don't use `retcodestats`: the server
+  returns `ABORTRUN` for an unknown module return code without counting it.
+- [x] **R2, jets macro:** the name check must accept only names `Fun4AllUtils::GetRunSegment` reads the same way: the
+  extension is exactly `.root`, and the run and segment fields have 1 to 9 digits. Update its comment, its error text
+  and the matching sentence in `chains/README.md`.
+- [x] **R3, `setup.py`:** `setup_problems` gains one line when the clone's path (`settings.ROOT`) holds whitespace: the compiler
+  flags and autotools split paths at spaces, so clone somewhere else; name the path. It must reach `--cases` and `--chain`
+  alike. Take the path as a keyword parameter defaulting to `settings.ROOT`, as `os_release` does. Test: a path with a
+  space gives the line, one without gives none. The checkout's path isn't used in flags the same way: for `--chain`, look
+  at whether it is (`build_package`), and report what you find instead of extending the check.
+- [x] **R4, `run.py`:** `header_hits` reads merged rows, and `report.group` keeps only the first report's evidence, so of two
+  unchecked headers with the same message and caller file only one gets `headers only`, depending on order. Make it read
+  every report before grouping, placing each with the same rule `group` uses (make `report._place` public as `place`
+  rather than copy it). Findings, rows and counts stay as they are; the first checked package still wins per owner. Tests: both
+  orders of two such reports give both owners; adapt the existing `header_hits` test and keep what it checks.
+- [x] **R5, `README.md`** step 4: the macro's path as seen from the coresoftware checkout (`../coresoftware-debug-tools/...`).
+- [x] **R6, kfp macro:** `csdebugDstKind` returns `"streaming"` for `DST_STREAMING_EVENT` and `"combined"` for `DST_COMBINED`
+  instead of `"raw"` for both, so a list mixing them is refused; `CheckDstType` treats both as `"raw"` was. Decide
+  `groupIntoOneManager` from `firstKind` (not a second name search). Behaviour for an unmixed list must not change.
+  Update the comments that name the kinds.
+- [x] **Verify:** fast suite, ruff, scrub and basedpyright, with timings. The macros can't be compiled off the cluster: check
+  them by reading, and say so.
+- [x] **Stage** the files above by path.
+
+Declined: partial publication of the KFP outputs when one rename fails (the run already exits 1, and the outputs aren't used).
 
 ## After the last task (on the cluster, by Brent)
 

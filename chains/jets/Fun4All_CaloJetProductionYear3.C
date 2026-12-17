@@ -35,8 +35,8 @@
 #include <fun4all/Fun4AllDstOutputManager.h>
 #include <fun4all/Fun4AllInputManager.h>
 #include <fun4all/Fun4AllRunNodeInputManager.h>
-#include <fun4all/Fun4AllReturnCodes.h>  // csdebug: an aborted run exits 1
 #include <fun4all/Fun4AllServer.h>
+#include <fun4all/Fun4AllSyncManager.h>  // csdebug: tells an aborted run from used-up input
 #include <fun4all/Fun4AllUtils.h>
 
 #include <phool/recoConsts.h>
@@ -167,23 +167,24 @@ void Fun4All_CaloJetProductionYear3(
   }
   const std::string first = dstFiles.front();
   {
-    // csdebug: the name ends in -<run>-<segment>.<ext>: digits in both fields, one non-empty extension (after the last dot)
+    // csdebug: the name ends in -<run>-<segment>.root, as Fun4AllUtils::GetRunSegment reads it: the extension is exactly
+    // .root, and the run and segment fields hold 1 to 9 digits (more would not fit an int)
     const std::string base = first.substr(first.find_last_of('/') + 1);
     const auto dot = base.rfind('.');
     const std::string stem = dot == std::string::npos ? std::string() : base.substr(0, dot);
     const auto dash2 = stem.rfind('-');
     const auto dash1 = dash2 == std::string::npos || dash2 == 0 ? std::string::npos : stem.rfind('-', dash2 - 1);
-    bool nameOk = dot != std::string::npos && dot + 1 < base.size() && dash1 != std::string::npos;
+    bool nameOk = dot != std::string::npos && base.substr(dot) == ".root" && dash1 != std::string::npos;
     if (nameOk)
     {
       const std::string run = stem.substr(dash1 + 1, dash2 - dash1 - 1);
       const std::string segment = stem.substr(dash2 + 1);
-      nameOk = !run.empty() && !segment.empty() && run.find_first_not_of("0123456789") == std::string::npos
-            && segment.find_first_not_of("0123456789") == std::string::npos;
+      nameOk = !run.empty() && run.size() <= 9 && run.find_first_not_of("0123456789") == std::string::npos
+            && !segment.empty() && segment.size() <= 9 && segment.find_first_not_of("0123456789") == std::string::npos;
     }
     if (!nameOk)
     {
-      std::cout << "CSDEBUG_ERROR no -<run>-<segment>.<ext> in the first input's name: " << first << std::endl;
+      std::cout << "CSDEBUG_ERROR no -<run>-<segment>.root (1 to 9 digits in each field) in the first input's name: " << first << std::endl;
       gSystem->Exit(1);
     }
   }
@@ -283,8 +284,16 @@ void Fun4All_CaloJetProductionYear3(
   // run & exit ---------------------------------------------------------------
 
   // run4all
-  // csdebug: kept so an aborted run exits 1; -1 (the input used up) and 0 (nEvents reached) are a full run
+  // csdebug: the status alone can't tell an aborted run: Fun4All sums the inputs' return codes, so two inputs ending
+  // in the same pass give -2, the value of ABORTRUN. An input that ends closes itself, so a module aborted the run
+  // (ABORTRUN or ABORTPROCESSING) when the status is not 0 and every input is still open. Read before End().
   const int csdebugRunStatus = se->run(nEvents);
+  bool csdebugAllInputsOpen = true;
+  for (const auto* manager : se->getSyncManager()->GetInputManagers())
+  {
+    if (!manager->IsOpen()) csdebugAllInputsOpen = false;
+  }
+  const bool csdebugAborted = csdebugRunStatus != 0 && csdebugAllInputsOpen;
   se->End();
 
   // if needed, save QA output
@@ -327,7 +336,7 @@ void Fun4All_CaloJetProductionYear3(
 
   // announce end and exit
   std::cout << "Jets are done!" << std::endl;
-  gSystem->Exit(csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN ? 1 : 0);  // csdebug
+  gSystem->Exit(csdebugAborted ? 1 : 0);  // csdebug
 
 }
 

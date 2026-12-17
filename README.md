@@ -80,7 +80,7 @@ Builds and runs go into the clone's `out/` folder: clone where there is space, n
 
    It ends with `runtime cases: N ok, 0 failed`. Exit 0: all ok. Exit 1: a case failed. Exit 2: the cases could not run.
 
-4. Edit the values block at the top of `coresoftware-debug-tools/chains/kfp/Fun4All_HF.C` (marked
+4. Edit the values block at the top of `../coresoftware-debug-tools/chains/kfp/Fun4All_HF.C` (marked
    `values: edit here`): the streaming-DST list, the kappa CSV and its first and last run. Use absolute paths.
    See [chains/README.md](chains/README.md).
 

@@ -13,8 +13,7 @@ from csdebug import settings
 
 
 def release() -> str:
-    """The pinned release: SPHENIX_RELEASE in config.local.toml, else settings.DEFAULT_RELEASE; "none" without a
-    stack."""
+    """SPHENIX_RELEASE in config.local.toml, else the newest ana release (settings.release); "none" without a stack."""
     config = settings.load_config()
     return "none" if settings.setup_script(config) is None else settings.release(config)
 

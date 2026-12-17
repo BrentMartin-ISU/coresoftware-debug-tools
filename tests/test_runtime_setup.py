@@ -7,7 +7,6 @@ import pytest
 from csdebug.runtime import setup
 
 STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"
-OFFLINE = STACK + "/release/release_ana/ana.590"
 EL9 = {"ID": "almalinux", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "9.2", "PRETTY_NAME": "AlmaLinux 9.2"}
 UBUNTU = {"ID": "ubuntu", "ID_LIKE": "debian", "VERSION_ID": "24.04", "PRETTY_NAME": "Ubuntu 24.04 LTS"}
 KFP = [
@@ -23,44 +22,36 @@ KFP = [
 
 
 def test_off_cluster_problems():
-    text = "\n".join(setup.setup_problems("Darwin", {}, {}, exists=lambda path: False, os_release=UBUNTU))
-    assert "Darwin" in text and "no sPHENIX stack" in text and "not set up" in text
+    text = "\n".join(setup.setup_problems("Darwin", {}, exists=lambda path: False, os_release=UBUNTU))
+    assert "Darwin" in text and "no sPHENIX stack" in text
 
 
 def test_clone_path_with_whitespace_is_named():
-    env = {"OFFLINE_MAIN": OFFLINE}
     spaced = Path("/home/x y/coresoftware-debug-tools")
-    problems = setup.setup_problems("Linux", {}, env, exists=lambda p: True, os_release=EL9, clone=spaced)
+    problems = setup.setup_problems("Linux", {}, exists=lambda p: True, os_release=EL9, clone=spaced)
     assert len(problems) == 1 and "/home/x y/coresoftware-debug-tools" in problems[0] and "clone" in problems[0]
     plain = Path("/home/x/coresoftware-debug-tools")
-    assert setup.setup_problems("Linux", {}, env, exists=lambda p: True, os_release=EL9, clone=plain) == []
+    assert setup.setup_problems("Linux", {}, exists=lambda p: True, os_release=EL9, clone=plain) == []
 
 
 def test_stack_none_refused():
-    problems = setup.setup_problems(
-        "Linux", {"STACK": "none"}, {"OFFLINE_MAIN": OFFLINE}, exists=lambda p: True, os_release=EL9
-    )
+    problems = setup.setup_problems("Linux", {"STACK": "none"}, exists=lambda p: True, os_release=EL9)
     assert any('STACK = "none"' in line for line in problems)
 
 
-def test_release_mismatch():
-    env = {"OFFLINE_MAIN": STACK + "/release/release_ana/ana.580"}
-    text = "\n".join(setup.setup_problems("Linux", {}, env, exists=lambda p: True, os_release=EL9))
-    assert "ana.580" in text and "ana.590" in text
-
-
-def test_offline_main_outside_stack():
-    env = {"OFFLINE_MAIN": "/somewhere/else/ana.590"}
-    text = "\n".join(setup.setup_problems("Linux", {}, env, exists=lambda p: True, os_release=EL9))
-    assert "not under the stack" in text
+def test_the_shells_own_release_does_not_matter(monkeypatch):
+    # stack_env sources the release itself, so a shell set up for new.12, or for nothing, is fine
+    for offline in (STACK + "/release/release_new/new.12", ""):
+        monkeypatch.setenv("OFFLINE_MAIN", offline)
+        assert setup.setup_problems("Linux", {}, exists=lambda p: True, os_release=EL9) == []
 
 
 def test_all_present_is_empty():
-    assert setup.setup_problems("Linux", {}, {"OFFLINE_MAIN": OFFLINE}, exists=lambda p: True, os_release=EL9) == []
+    assert setup.setup_problems("Linux", {}, exists=lambda p: True, os_release=EL9) == []
 
 
 def test_host_must_match_the_stack():
-    problems = setup.setup_problems("Linux", {}, {"OFFLINE_MAIN": OFFLINE}, exists=lambda p: True, os_release=UBUNTU)
+    problems = setup.setup_problems("Linux", {}, exists=lambda p: True, os_release=UBUNTU)
     assert len(problems) == 1 and "Ubuntu 24.04" in problems[0] and "EL9" in problems[0]
     assert setup.host_problem({}, {"ID": "rocky", "VERSION_ID": "9.4", "PRETTY_NAME": "Rocky 9.4"}) is None
     problem = setup.host_problem({}, {"ID": "almalinux", "VERSION_ID": "8.10", "PRETTY_NAME": "Alma 8.10"})

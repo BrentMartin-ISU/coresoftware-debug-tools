@@ -19,7 +19,6 @@ import argparse
 import contextlib
 import fcntl
 import json
-import os
 import platform
 import re
 import subprocess
@@ -251,7 +250,7 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
         print(f"runtime: config.local.toml: {e}", file=sys.stderr)
         return 2
-    problems = setup.setup_problems(platform.system(), config, os.environ)
+    problems = setup.setup_problems(platform.system(), config)
     if problems:
         for problem in problems:
             print(f"runtime: {problem}", file=sys.stderr)
@@ -264,7 +263,8 @@ def main(argv: list[str]) -> int:
         checkout = Path.cwd()
         try:
             check_checkout(checkout)
-            env = stack.stack_env(stack.release())
+            release = stack.release()
+            env = stack.stack_env(release)
             chain = setup.load_chain(args.chain, checkout)
             packages = list(chain.packages) + [p for p in args.package if p not in chain.packages]
             for package in args.package:
@@ -274,7 +274,7 @@ def main(argv: list[str]) -> int:
             mixed = layout.differing_headers(checkout, packages, everywhere, Path(env["OFFLINE_MAIN"]) / "include")
             folder = build.pass_dir(checkout)
             held.enter_context(checkout_lock(folder))  # held through the build and the run
-            print(f"runtime: building the canary and {len(packages)} packages in {folder}", flush=True)
+            print(f"runtime: {release}; building the canary and {len(packages)} packages in {folder}", flush=True)
             build.reset_install(folder)
             canary = build.build_canary(folder, env)
             build.build_assert_handler(folder, env)  # before the packages: they all link it
@@ -329,6 +329,7 @@ def main(argv: list[str]) -> int:
         lines = summary(rows, package_statuses, mixed, canary_ok, returncode, quieted=quieted, capped=capped)
         payload = to_json([row.finding for row in rows])
         payload["run"] = {
+            "release": release,
             "statuses": package_statuses,
             "mixed": mixed,
             "canary": canary_ok,

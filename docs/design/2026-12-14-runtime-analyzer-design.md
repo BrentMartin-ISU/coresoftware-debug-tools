@@ -76,7 +76,7 @@ merged with the static sweep, with both run in parallel.
 `csdebug runtime` refuses, exit 2 with one line per missing piece, unless all of these hold:
 - the OS is Linux;
 - the stack's setup script exists (`settings.setup_script`; `STACK = "none"` is refused);
-- the environment is set up (`$OFFLINE_MAIN` is set and lies under the stack);
+- (removed 2026-12-17: the shell's own release; the tool sources its release itself, the newest `ana` by default);
 - the release in the environment is `settings.release(config)`.
 
 The message says what to run (for example: source the setup script for the release).

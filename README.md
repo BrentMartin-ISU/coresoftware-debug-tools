@@ -61,10 +61,13 @@ Builds and runs go into the clone's `out/` folder: clone where there is space, n
 1. On the node, set up the stack, then clone this repository beside your coresoftware checkout and install it:
 
    ```bash
-   source /cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/opt/sphenix/core/bin/sphenix_setup.sh -n ana.590
+   source /cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/opt/sphenix/core/bin/sphenix_setup.sh -n ana
    git clone <this repository> coresoftware-debug-tools && python3 coresoftware-debug-tools/install.py
    source coresoftware-debug-tools/.venv/bin/activate
    ```
+
+   `csdebug` runs on the newest `ana` release, whatever release the shell has. To pin one, set `SPHENIX_RELEASE` in
+   `config.local.toml`.
 
 2. Go to your coresoftware checkout:
 

@@ -11,7 +11,6 @@ from pathlib import Path
 from csdebug import settings
 
 CHAINS = settings.ROOT / "chains"
-SETUP_HINT = "<stack>" + settings.SETUP_IN_STACK
 OS_RELEASE = Path("/etc/os-release")
 STACK_OS = re.compile(r"^(?:alma|rhel|rocky|centos|el)(?P<major>\d+)")  # alma9.2-gcc-14.2.0 -> 9
 EL_IDS = {"almalinux", "rhel", "rocky", "centos"}
@@ -54,13 +53,13 @@ def host_problem(config: Mapping[str, str], os_release: Mapping[str, str]) -> st
 def setup_problems(
     system: str,
     config: Mapping[str, str],
-    env: Mapping[str, str],
     exists=os.path.exists,
     os_release=None,
     clone: Path | None = None,
 ) -> list[str]:
     """One line per thing missing for a cluster run, each saying what to do; [] when the setup is right.
-    os_release: /etc/os-release's fields (read when None); clone: this clone's folder (settings.ROOT when None)."""
+    os_release: /etc/os-release's fields (read when None); clone: this clone's folder (settings.ROOT when None).
+    Not checked: which release this shell has. stack.stack_env sources the release itself, over whatever is set."""
     problems = []
     clone = settings.ROOT if clone is None else clone
     if any(c.isspace() for c in str(clone)):
@@ -75,24 +74,10 @@ def setup_problems(
         if host:
             problems.append(host)
     script = settings.setup_script(dict(config))
-    release = settings.release(dict(config))
     if script is None:
         problems.append('STACK = "none" in config.local.toml: the runtime analyzer needs the sPHENIX stack')
     elif not exists(script):
         problems.append(f"no sPHENIX stack: {script} not found (is CVMFS mounted? STACK in config.local.toml)")
-    offline = env.get("OFFLINE_MAIN", "")
-    if not offline:
-        problems.append(f"the stack is not set up in this shell: source {script or SETUP_HINT} -n {release}")
-        return problems
-    stack_root = (config.get("STACK") or settings.DEFAULT_STACK).rstrip("/")
-    if script is not None and not offline.startswith(stack_root + "/"):
-        problems.append(f"$OFFLINE_MAIN ({offline}) is not under the stack ({stack_root})")
-    if f"/{release}/" not in offline.rstrip("/") + "/":
-        found = Path(offline.rstrip("/")).name
-        problems.append(
-            f"this shell is set up for {found}, not {release}: source {script or SETUP_HINT} -n {release} "
-            "(or set SPHENIX_RELEASE in config.local.toml)"
-        )
     return problems
 
 

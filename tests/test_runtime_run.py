@@ -1,6 +1,7 @@
 """csdebug/runtime/run.py: the run environment, macro output, statuses, summary and refusals
 (no build or run here: those need a cluster node)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -273,6 +274,15 @@ def _past_the_build(tmp_path, monkeypatch):
     monkeypatch.setattr(run.build, "pass_dir", lambda checkout: tmp_path / "ubsan")
     for step in ("reset_install", "build_canary", "build_assert_handler"):
         monkeypatch.setattr(run.build, step, lambda *args: tmp_path / "canary.so")
+
+
+def test_the_release_is_recorded(tmp_path, monkeypatch, capsys):
+    _past_the_build(tmp_path, monkeypatch)  # the default release moves, so each run says which one it used
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: run.subprocess.CompletedProcess(args, 0))
+    run.main(["--chain", "kfp"])
+    (found,) = tmp_path.glob("runs/*/findings.json")
+    assert json.loads(found.read_text(encoding="utf-8"))["run"]["release"] == "ana.590"
+    assert "ana.590" in capsys.readouterr().out
 
 
 def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):

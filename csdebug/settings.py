@@ -6,6 +6,7 @@ CSDEBUG_CONFIG names another file (the tests and CI use it).
 """
 
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -17,7 +18,7 @@ DEFAULT_PATH = ROOT / "config.local.toml"
 # release headers, as in CI); its setup script sets up a release.
 DEFAULT_STACK = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0"
 SETUP_IN_STACK = "/opt/sphenix/core/bin/sphenix_setup.sh"
-DEFAULT_RELEASE = "ana.590"
+NEWEST_ANA = "ana"  # the stack's link to its newest ana release; the setup script takes the name too
 
 
 def load_config(path: Path | None = None) -> dict[str, str]:
@@ -35,8 +36,13 @@ def load_config(path: Path | None = None) -> dict[str, str]:
 
 
 def release(config: dict[str, str]) -> str:
-    """The pinned release: SPHENIX_RELEASE, else DEFAULT_RELEASE."""
-    return config.get("SPHENIX_RELEASE") or DEFAULT_RELEASE
+    """SPHENIX_RELEASE when set (a pin), else the stack's newest ana release, by number (ana.592) so that results
+    name it; plain "ana" when the link can't be read."""
+    if pinned := config.get("SPHENIX_RELEASE"):
+        return pinned
+    stack = config.get("STACK") or DEFAULT_STACK
+    newest = Path(os.path.realpath(f"{stack.rstrip('/')}/release/{NEWEST_ANA}")).name
+    return newest if re.fullmatch(r"ana\.\d+", newest) else NEWEST_ANA
 
 
 def setup_script(config: dict[str, str]) -> str | None:

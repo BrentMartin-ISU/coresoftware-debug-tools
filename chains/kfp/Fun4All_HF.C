@@ -69,26 +69,40 @@ bool DoClustering = false;
 bool DoSeeding = false;
 bool DoFitting = false;
 
-void CheckDstType(const std::string inputPath)
+// csdebug: the kind of DST from the file name only, so a folder name such as .../DST_TRKR_SEED_test/ cannot pick it.
+// "raw", "seed", "tracks" or "other"
+std::string csdebugDstKind(const std::string &path)
 {
-    // csdebug: the file name only, so a folder name such as .../DST_TRKR_SEED_test/ cannot pick the type
-    const std::string inputDST = inputPath.substr(inputPath.find_last_of('/') + 1);
+    const std::string inputDST = path.substr(path.find_last_of('/') + 1);
     if (inputDST.find("DST_STREAMING_EVENT") != std::string::npos
      || inputDST.find("DST_COMBINED") != std::string::npos)
+    {
+        return "raw";
+    }
+    if (inputDST.find("DST_TRKR_SEED") != std::string::npos) return "seed";
+    if (inputDST.find("DST_TRKR_TRACKS") != std::string::npos) return "tracks";
+    return "other";
+}
+
+void CheckDstType(const std::string inputPath)
+{
+    // csdebug: the flags follow csdebugDstKind; "other" changes none
+    const std::string kind = csdebugDstKind(inputPath);
+    if (kind == "raw")
     {
         DoUnpacking = true;
         DoClustering = true;
         DoSeeding = true;
         DoFitting = true;
     }
-    else if (inputDST.find("DST_TRKR_SEED") != std::string::npos)
+    else if (kind == "seed")
     {
         DoUnpacking = false;
         DoClustering = false;
         DoSeeding = false;
         DoFitting = true;
     }
-    else if (inputDST.find("DST_TRKR_TRACKS") != std::string::npos)
+    else if (kind == "tracks")
     {
         DoUnpacking = false;
         DoClustering = false;
@@ -135,6 +149,8 @@ std::string GetRunInfo(const std::string &filename)
 const std::string csdebugInputList = "/sphenix/user/bmartin/tests/runtime_79513/run79513_seg00000.list";  // run 79513 seg 0, ana561_2025p013_v001, all 63 streams
 // The kappa lookup CSV for the momentum rescale (doRescale in HF_selections.C).
 const std::string csdebugKappaCsv = "/sphenix/tg/tg01/hf/hjheng/Momentum-Scale-Map/run3pp_ana585_2026p006_v001_run79509to79516_20261206/kappa_lookup.csv";  // ana585 map, runs 79509-79516 (as in cascadeParticle)
+const int csdebugKappaFirstRun = 79509;  // the runs the CSV covers: change them with it
+const int csdebugKappaLastRun = 79516;   // the runs the CSV covers: change them with it
 // ---- end of values ----
 
 void Fun4All_HF(const int nEvents = 500,
@@ -191,6 +207,25 @@ void Fun4All_HF(const int nEvents = 500,
         {
             std::cout << "Input list " << inputDST << " is empty! Exit" << std::endl;
             gSystem->Exit(1);
+        }
+
+        // csdebug: the setup is read from the first entry only, so every entry must be the same run and kind of DST
+        const int firstRun = Fun4AllUtils::GetRunSegment(dstFiles[0]).first;
+        const std::string firstKind = csdebugDstKind(dstFiles[0]);
+        for (const auto &dstFile : dstFiles)
+        {
+            const int fileRun = Fun4AllUtils::GetRunSegment(dstFile).first;
+            const std::string fileKind = csdebugDstKind(dstFile);
+            if (fileRun != firstRun)
+            {
+                std::cout << "CSDEBUG_ERROR " << dstFile << " is run " << fileRun << ", but the first entry is run " << firstRun << ": one run per list" << std::endl;
+                gSystem->Exit(1);
+            }
+            if (fileKind != firstKind)
+            {
+                std::cout << "CSDEBUG_ERROR " << dstFile << " is kind \"" << fileKind << "\", but the first entry is kind \"" << firstKind << "\": one kind of DST per list" << std::endl;
+                gSystem->Exit(1);
+            }
         }
 
         // Raw-hit DSTs (DST_STREAMING_EVENT): each line is a different detector stream of the same
@@ -526,7 +561,14 @@ void Fun4All_HF(const int nEvents = 500,
         ClusterBuilder->Detector("CEMC");
         ClusterBuilder->set_UseDetailedGeometry(true);
         ClusterBuilder->set_threshold_energy(0.070); // for when using basic calibration
-        std::string emc_prof = getenv("CALIBRATIONROOT");
+        // csdebug: refuse before the profile path is built: getenv returns null when the variable is not set
+        const char *calibrationRoot = getenv("CALIBRATIONROOT");
+        if (calibrationRoot == nullptr || calibrationRoot[0] == '\0')
+        {
+            std::cout << "CSDEBUG_ERROR CALIBRATIONROOT is not set: the calo reco needs its EmcProfile" << std::endl;
+            gSystem->Exit(1);
+        }
+        std::string emc_prof = calibrationRoot;
         emc_prof += "/EmcProfile/CEMCprof_Thresh30MeV.root";
         // ClusterBuilder->set_UseAltZVertex(3); //0: GlobalVertexMap, 1: MbdVertexMap, 2: Nothing, 3: G4TruthInfo
         ClusterBuilder->LoadProfile(emc_prof);
@@ -542,6 +584,12 @@ void Fun4All_HF(const int nEvents = 500,
       if (csdebugKappaCsv.empty() || gSystem->AccessPathName(kappa))
       {
         std::cout << "CSDEBUG_ERROR no kappa_lookup.csv: set csdebugKappaCsv in the values block" << std::endl;
+        gSystem->Exit(1);
+      }
+      // csdebug: the CSV covers only some runs; any other run would get the wrong scale
+      if (runnumber < csdebugKappaFirstRun || runnumber > csdebugKappaLastRun)
+      {
+        std::cout << "CSDEBUG_ERROR run " << runnumber << " is outside " << csdebugKappaFirstRun << "-" << csdebugKappaLastRun << ", the runs csdebugKappaCsv covers: set another csdebugKappaCsv, or doRescale = false" << std::endl;
         gSystem->Exit(1);
       }
       std::string momReweightFile = kappa;
@@ -622,15 +670,23 @@ void Fun4All_HF(const int nEvents = 500,
     }
     // ---- end csdebug ----
 
-    if (run_pipi_reco) end_kfparticle(pipi_output_reco_file, pipi_output_dir);
-    if (run_KK_reco) end_kfparticle(KK_output_reco_file, KK_output_dir);
-    if (run_ppi_reco) end_kfparticle(ppi_output_reco_file, ppi_output_dir);
-    if (run_Kpi_reco) end_kfparticle(Kpi_output_reco_file, Kpi_output_dir);
-    if (run_Kpipi_reco) end_kfparticle(Kpipi_output_reco_file, Kpipi_output_dir);
-    if (run_KKpi_reco) end_kfparticle(KKpi_output_reco_file, KKpi_output_dir);
-    if (run_pKpi_reco) end_kfparticle(pKpi_output_reco_file, pKpi_output_dir);
-    if (run_Lambdapi_reco) end_kfparticle(Lambdapi_output_reco_file, Lambdapi_output_dir);
-    if (run_ee_reco) end_kfparticle(ee_output_reco_file, ee_output_dir);
+    // csdebug: an aborted run leaves incomplete ntuples, so none is published; they stay in their processing folders
+    if (csdebugRunStatus == Fun4AllReturnCodes::ABORTRUN)
+    {
+        std::cout << "The run was aborted, so the KFParticle outputs stay in their processing folders (not published)" << std::endl;
+    }
+    else
+    {
+        if (run_pipi_reco) end_kfparticle(pipi_output_reco_file, pipi_output_dir);
+        if (run_KK_reco) end_kfparticle(KK_output_reco_file, KK_output_dir);
+        if (run_ppi_reco) end_kfparticle(ppi_output_reco_file, ppi_output_dir);
+        if (run_Kpi_reco) end_kfparticle(Kpi_output_reco_file, Kpi_output_dir);
+        if (run_Kpipi_reco) end_kfparticle(Kpipi_output_reco_file, Kpipi_output_dir);
+        if (run_KKpi_reco) end_kfparticle(KKpi_output_reco_file, KKpi_output_dir);
+        if (run_pKpi_reco) end_kfparticle(pKpi_output_reco_file, pKpi_output_dir);
+        if (run_Lambdapi_reco) end_kfparticle(Lambdapi_output_reco_file, Lambdapi_output_dir);
+        if (run_ee_reco) end_kfparticle(ee_output_reco_file, ee_output_dir);
+    }
 
     delete se;
 

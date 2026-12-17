@@ -23,7 +23,7 @@ macros.
 
 ## Status and rules for the implementer (read first; updated 2026-12-14)
 
-**Done:** Tasks 1, 2, 3, 4, 4a, 7, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
+**Done:** Tasks 1, 2, 3, 4, 4a, 7, 8, F (F1–F15), G (G1–G12) and H (H1–H10). Their code is in `csdebug/runtime/` (`setup.py`, `layout.py`, `build.py`,
 `run.py`, `canary.cc`, `csdebug_assert.h`, `assert_handler.cc`), `chains/kfp/` and `chains/jets/`. **Where this
 plan's text for a done task differs from the code, the code wins**: it was changed on purpose (F1–F15, Task 2 built
 without a `[modules]` table, and Brent's additions below). Read those files and `audit/known-issues.md` (its runtime
@@ -44,7 +44,7 @@ sections) before starting; do not rebuild them.
   `jetbackground`. It is the target for the first real bug: `StreakSidebandFilter.cc:83`, which the assertions
   should report on beam-background events.
 
-**Left, in this order (updated 2026-12-17):** Task 8 → Task 5 → Task 6. Tasks 7 and 8 are CodeRabbit's fourth
+**Left, in this order (updated 2026-12-17):** Task 5 → Task 6. Tasks 7 and 8 are CodeRabbit's fourth
 review of PR #4 plus what the review of Task 4 left open.
 
 **Who does what (Brent, 2026-12-17):** smaller Claude models implement one task each from its text here, the Opus

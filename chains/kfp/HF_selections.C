@@ -260,7 +260,7 @@ void reconstruct_pipi_mass()
   kfparticle->getAllPVInfo(save_all_vtx_info);
   kfparticle->allowZeroMassTracks();
   kfparticle->use2Dmatching(use_2D_matching);
-  kfparticle->getTriggerInfo(true);                           //differs: trigger branches
+  kfparticle->getTriggerInfo(get_trigger_info);               //differs: trigger branches
   kfparticle->getDetectorInfo(get_detector_info);
   kfparticle->get_dEdx_info(get_dEdx_info);
   kfparticle->saveDST(true);                                  //differs: particles and tracks written to the node tree
@@ -880,7 +880,7 @@ void reconstruct_Lambdapi_mass()
   kfparticle->getAllPVInfo(save_all_vtx_info);
   kfparticle->allowZeroMassTracks();
   kfparticle->use2Dmatching(use_2D_matching);
-  kfparticle->getTriggerInfo(true);                           //differs: trigger branches
+  kfparticle->getTriggerInfo(get_trigger_info);               //differs: trigger branches
   kfparticle->getDetectorInfo(get_detector_info);
   kfparticle->get_dEdx_info(get_dEdx_info);
   kfparticle->saveDST(true);                                  //differs: particles written to the node tree

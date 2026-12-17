@@ -12,7 +12,12 @@ One folder per chain the runtime analyzer runs (`csdebug runtime --chain <name>`
 
 - **Values:** edit the block at the top of `Fun4All_HF.C` marked `values: edit here`: the streaming-DST list (used
   when no input is passed) and the kappa lookup CSV, both as absolute paths (the macro runs in its own run folder).
-  Conditions come from the live CDB.
+  The block also holds the runs the kappa CSV covers (`csdebugKappaFirstRun`, `csdebugKappaLastRun`): change them
+  with the CSV. Conditions come from the live CDB.
+- **Input:** a list holds one run and one kind of DST. An entry with another run or kind stops the run with
+  `CSDEBUG_ERROR` (exit 1), and the line names the file.
+- **Output folder:** keep `outDir` at its default (the run's own folder), or give each run its own: two runs sharing
+  one folder overwrite each other's output.
 - **Swapping the macro:** replace the file, and keep its two `csdebug` blocks (the canary at the start, the
   `CSDEBUG_RAN` and `CSDEBUG_LIB` lines before the end). Without them a run can't prove its checks were active, and
   every package reads "unknown".
@@ -26,13 +31,15 @@ presentation's `StreakSidebandFilter.cc:83` bug, an out-of-range read of the tow
 
 - **Values:** the block at the top holds the DST_CALO list (absolute path).
 - **Run:** `csdebug runtime --chain jets -- 1000` (the first argument is the event count; 0 means all).
-- **When the bug fires:** only when a tower at phi bin 0 passes the streak cut, so beam-background events. A short or
-  quiet input can pass clean; use many events, or runs known to have beam background.
+- **When the bug fires:** it needs no beam background. The read happens for any good-status tower at phi bin 0 with
+  at least `minStreakTwrEne` (0.6 GeV), before the filter decides anything (as in the design, success item 3). A quiet
+  input can still have none.
 - **p+p or Au+Au:** set `HIJETS::is_pp` to match the input (it is `true` now). That one line switches everything the
   macros repository's p+p macro does differently: `NoBkgdSubJetReco()` instead of `HIJetReco()`, unsubtracted jets
   in the QA (`JetQA::UseBkgdSub`), and no centrality.
 - **Input checks:** the list is read by the macro itself; an empty list, a listed file that doesn't exist, or a first
-  name without `-<run>-<segment>.` stops the run with `CSDEBUG_ERROR` (exit 1) instead of a clean-looking empty run.
+  name not ending in `-<run>-<segment>.<ext>` (digits in both fields) stops the run with `CSDEBUG_ERROR` (exit 1)
+  instead of a clean-looking empty run.
 
 ## Adding a chain
 

@@ -167,10 +167,21 @@ void Fun4All_CaloJetProductionYear3(
   }
   const std::string first = dstFiles.front();
   {
+    // csdebug: the name ends in -<run>-<segment>.<ext>: digits in both fields, one non-empty extension (after the last dot)
     const std::string base = first.substr(first.find_last_of('/') + 1);
-    const auto dash2 = base.rfind('-');
-    const auto dash1 = dash2 == std::string::npos || dash2 == 0 ? std::string::npos : base.rfind('-', dash2 - 1);
-    if (dash1 == std::string::npos || base.find('.', dash2) == std::string::npos)
+    const auto dot = base.rfind('.');
+    const std::string stem = dot == std::string::npos ? std::string() : base.substr(0, dot);
+    const auto dash2 = stem.rfind('-');
+    const auto dash1 = dash2 == std::string::npos || dash2 == 0 ? std::string::npos : stem.rfind('-', dash2 - 1);
+    bool nameOk = dot != std::string::npos && dot + 1 < base.size() && dash1 != std::string::npos;
+    if (nameOk)
+    {
+      const std::string run = stem.substr(dash1 + 1, dash2 - dash1 - 1);
+      const std::string segment = stem.substr(dash2 + 1);
+      nameOk = !run.empty() && !segment.empty() && run.find_first_not_of("0123456789") == std::string::npos
+            && segment.find_first_not_of("0123456789") == std::string::npos;
+    }
+    if (!nameOk)
     {
       std::cout << "CSDEBUG_ERROR no -<run>-<segment>.<ext> in the first input's name: " << first << std::endl;
       gSystem->Exit(1);

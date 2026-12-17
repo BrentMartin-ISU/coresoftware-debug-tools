@@ -42,7 +42,8 @@ merged with the static sweep, with both run in parallel.
 
 - "0 reports" shown for a package whose checks were not active.
 - A report blamed on a package because of mismatched headers, without a label saying so.
-- One noisy line filling the log or the disk (the runaway-test lesson, 2026-12-01).
+- One noisy line filling the log or the disk (the runaway-test lesson, 2026-12-01). Only UBSan and the assertion
+  handler reporting each place once meet this; nothing caps what a run writes.
 - Output from real runs in the repository (group data rule; the scrub check enforces it).
 
 ## Constraints
@@ -140,7 +141,8 @@ in the **outside coresoftware** row.
 shown with the file and line where the report fired.
 
 **Duplicates:** repeats are one row with a count. The key is the shared one from `csdebug/finding.py` (source, file,
-check, message with line numbers normalised). The run also caps the total log size and says so if the cap is hit.
+check, message with line numbers normalised). The reader stops after 1 GiB of UBSan log text and says so if it hits
+that cap. The cap limits what is read, not what a run writes to disk.
 
 **Status per package**, one of:
 - *checked*: its library was loaded from our install, and at least one of its modules ran;
@@ -167,8 +169,9 @@ The static sweep's findings already use the same record, which is what makes the
 1. **Runtime cases:** the rebuilt cases in `csdebug/cases/` run under the ubsan pass, each with an expected runtime
    result, the same way `csdebug cases` works. The expected results are claims to be proven on the first run:
    - `null_after_check_*` and `null_return_unchecked`: ubsan (null);
-   - `overflow_after_guard`: ubsan (bounds);
-   - `streak_neighbor_wrap`: blind until the assertions pass (std::vector indexing);
+   - `overflow_after_guard`: blind until ASan (GCC 14.2 emits no bounds check for an array that is the last member of
+     its struct, so ubsan never sees it);
+   - `streak_neighbor_wrap`: seen by the recoverable assertions (std::vector indexing);
    - `use_after_free`, `leak_on_early_return` and `clone_leak`: blind until ASan;
    - `uninit_read`: blind;
    - the logic bugs: blind by design.
@@ -201,7 +204,7 @@ The static sweep's findings already use the same record, which is what makes the
 - Fast suite:
   - report parsing (UBSan lines, stack frames) on recorded text;
   - the package, module and outside attribution;
-  - de-duplication and the cap;
+  - de-duplication, and the reading cap (1 GiB read; not a limit on what a run writes);
   - the status rules;
   - the setup check's messages;
   - `chain.toml` loading;

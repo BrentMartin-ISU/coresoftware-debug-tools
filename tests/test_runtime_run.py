@@ -188,6 +188,38 @@ def test_chain_required(capsys):
     assert "--chain" in capsys.readouterr().err
 
 
+def test_chain_and_cases_exclude_each_other(capsys):
+    assert run.main(["--chain", "kfp", "--cases"]) == 2
+    err = capsys.readouterr().err
+    assert "--chain" in err and "--cases" in err and err.count("\n") == 1
+
+
+@pytest.mark.parametrize("extra", [["--package", "p"], ["--", "100"]])
+def test_cases_takes_no_package_or_macro_arguments(extra, capsys):
+    assert run.main(["--cases", *extra]) == 2
+    err = capsys.readouterr().err
+    assert "--cases" in err and err.count("\n") == 1
+
+
+def test_cases_do_the_setup_check_first(monkeypatch, capsys):
+    from csdebug.runtime import cases
+
+    monkeypatch.setattr(run.settings, "load_config", lambda: {})
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args: ["problem one"])
+    monkeypatch.setattr(cases, "run_cases", lambda: pytest.fail("ran past the setup check"))
+    assert run.main(["--cases"]) == 2
+    assert "problem one" in capsys.readouterr().err
+
+
+def test_cases_return_the_cases_exit_code(monkeypatch):
+    from csdebug.runtime import cases
+
+    monkeypatch.setattr(run.settings, "load_config", lambda: {})
+    monkeypatch.setattr(run.setup, "setup_problems", lambda *args: [])
+    monkeypatch.setattr(cases, "run_cases", lambda: 1)
+    assert run.main(["--cases"]) == 1
+
+
 def test_bad_config_one_line(monkeypatch, capsys):
     def bad():
         raise ValueError("unknown key in config.local.toml: STAK")

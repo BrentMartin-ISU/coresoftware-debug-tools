@@ -1,6 +1,7 @@
 """csdebug runtime: a chain run with its packages rebuilt with UBSan (cluster only).
 
     csdebug runtime --chain kfp [--package PKG ...] [-- MACRO ARGS ...]     (from the coresoftware checkout)
+    csdebug runtime --cases                                                 (from any folder; see runtime/cases.py)
 
 Order: the setup check (anything missing: one line each, exit 2) -> the chain file -> the mixed-header check -> the
 canary and each package built into out/<checkout>/runtime/ubsan/install (this clone) -> the macro run with that install
@@ -225,7 +226,8 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="csdebug runtime", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--chain", required=True, help="the chain to run: chains/<CHAIN>/chain.toml")
+    parser.add_argument("--chain", help="the chain to run: chains/<CHAIN>/chain.toml")
+    parser.add_argument("--cases", action="store_true", help="run the rebuilt bug cases instead of a chain")
     parser.add_argument("--package", action="append", default=[], help="also rebuild this package (repeatable)")
     parser.add_argument("--jobs", type=int, default=8, help="make -j (default 8)")
     parser.add_argument("--timeout", type=int, default=6 * 3600, help="seconds the macro may run (default 6 h)")
@@ -234,6 +236,12 @@ def main(argv: list[str]) -> int:
         args = parser.parse_args(argv)
     except SystemExit as e:
         return int(e.code or 0)
+    if bool(args.chain) == args.cases:
+        print("runtime: give --chain or --cases, one of them", file=sys.stderr)
+        return 2
+    if args.cases and (args.package or args.macro_args):
+        print("runtime: --cases takes no --package or macro arguments", file=sys.stderr)
+        return 2
     try:
         config = settings.load_config()
     except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
@@ -244,6 +252,10 @@ def main(argv: list[str]) -> int:
         for problem in problems:
             print(f"runtime: {problem}", file=sys.stderr)
         return 2
+    if args.cases:
+        from csdebug.runtime import cases  # here, not at the top: cases imports this module
+
+        return cases.run_cases()
     with contextlib.ExitStack() as held:
         checkout = Path.cwd()
         try:

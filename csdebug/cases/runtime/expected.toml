@@ -1,0 +1,49 @@
+# What `csdebug runtime --cases` must see for each case in csdebug/cases/: the ubsan pass's checks, UBSan with
+# -fsanitize=undefined plus the recoverable libstdc++ assertions (GCC 14.2).
+# flagged = "null" | "bounds" | "assert": a report with "null pointer", "out of bounds" or "libstdc++ assertion".
+# flagged = false: a known blind spot, with its reason. A case that differs from its expectation, either way, fails: a
+# blind spot that starts being caught is news. A blind case with no driver in this folder is not run.
+
+[null_after_check_logged]
+flagged = "null"
+
+[null_after_check_cout]
+flagged = "null"
+
+[null_return_unchecked]
+flagged = "null"
+
+[streak_neighbor_wrap]
+flagged = "assert"
+
+[overflow_after_guard]
+flagged = false
+reason = "UBSan's bounds skips an array that is the class's last member, and can't size the real code's new float[]: ASan later"
+
+[use_after_free]
+flagged = false
+reason = "heap use after free: ASan later"
+
+[leak_on_early_return]
+flagged = false
+reason = "a leak: ASan's leak check later"
+
+[clone_leak]
+flagged = false
+reason = "a leak: ASan's leak check later"
+
+[uninit_read]
+flagged = false
+reason = "an uninitialised read: UBSan has no check for it"
+
+[filter_rejects_valid]
+flagged = false
+reason = "a logic bug: no runtime check knows the intent"
+
+[cut_carries_over]
+flagged = false
+reason = "a logic bug: no runtime check knows the intent"
+
+[flag_not_restored]
+flagged = false
+reason = "a logic bug: no runtime check knows the intent"

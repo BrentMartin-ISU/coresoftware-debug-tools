@@ -19,5 +19,5 @@ csdebug = "csdebug.cli:main"
 packages = ["csdebug", "csdebug.runtime"]
 
 [tool.setuptools.package-data]
-csdebug = ["cases/*.cc", "cases/*.toml", "strict-checks.txt"]
+csdebug = ["cases/*.cc", "cases/*.toml", "cases/runtime/*.cc", "cases/runtime/*.toml", "strict-checks.txt"]
 "csdebug.runtime" = ["*.cc", "*.h"]

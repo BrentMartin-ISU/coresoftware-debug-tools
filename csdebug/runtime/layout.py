@@ -5,6 +5,8 @@ packages differ between the checkout and the release, so their findings can be m
 import re
 from pathlib import Path
 
+from csdebug import makefile_am
+
 ASSIGN = re.compile(r"^\s*(?P<name>\w+)\s*\+?=(?P<value>.*)$", re.M)
 PKGINCLUDEDIR = re.compile(r"^\$[({]includedir[)}]/(?P<dir>[\w.+-]+)$")
 AC_INIT = re.compile(r"AC_INIT\(\s*\[?(?P<name>[\w.+-]+)\]?")
@@ -44,12 +46,14 @@ def include_dir(checkout: Path, package: str) -> str:
 
 def installed_headers(checkout: Path, package: str) -> dict[str, Path]:
     """Each header the package installs, as it is included ("<dir>/<name>.h", or "<name>.h" for include_HEADERS),
-    mapped to its file in the checkout."""
+    mapped to its file in the checkout. A package that finds its headers (makefile_am.finds) installs every .h of its
+    folder but the LinkDefs."""
     text = _makefile(checkout, package)
     folder = checkout / package
-    found = {
-        f"{include_dir(checkout, package)}/{Path(h).name}": folder / h for h in _values(text, "pkginclude_HEADERS")
-    }
+    names = _values(text, "pkginclude_HEADERS")
+    if any("$" in name for name in names) and makefile_am.finds(text, ".h"):
+        names = sorted(h.name for h in folder.glob("*.h") if not h.name.endswith("LinkDef.h"))
+    found = {f"{include_dir(checkout, package)}/{Path(h).name}": folder / h for h in names}
     found.update({Path(h).name: folder / h for h in _values(text, "include_HEADERS")})
     return found
 

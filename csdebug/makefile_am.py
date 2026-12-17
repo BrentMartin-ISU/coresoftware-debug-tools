@@ -3,8 +3,8 @@
 The sweep compiles every file with the CI job's generic flags (compile_commands.py). A package adds its own in
 AM_CPPFLAGS and AM_CXXFLAGS: defines, include folders of external packages, -fopenmp, `geant4-config --cflags`.
 cppflags() takes those it understands and reports the rest (per-target flags too), so a flag is never dropped
-silently. is_built() says whether a .cc is named in the Makefile.am at
-all; a file that is not is analysed but listed apart (it may no longer compile, and it never ships).
+silently. is_built() says whether a .cc is named in the Makefile.am, or found by its $(wildcard *.cc); a file that is
+not is analysed but listed apart (it may no longer compile, and it never ships).
 """
 
 import re
@@ -78,6 +78,16 @@ def cppflags(text: str, env: Mapping[str, str]) -> tuple[list[str], list[str]]:
     return flags, unknown
 
 
+def finds(text: str, extension: str) -> bool:
+    """The Makefile.am finds its files of this kind, $(wildcard $(srcdir)/*.cc), instead of listing them. Which of
+    them a $(filter-out ...) drops is not worked out."""
+    folder = r"(?:\$[({]srcdir[)}]/)?"
+    return re.search(rf"^[^#\n]*\$[({{]wildcard\s+{folder}\*{re.escape(extension)}[)}}]", text, re.M) is not None
+
+
 def is_built(name: str, text: str) -> bool:
-    """name (e.g. PHActsGSF.cc) appears in the Makefile.am as a whole file name, not inside a longer one."""
+    """name (e.g. PHActsGSF.cc) appears in the Makefile.am as a whole file name, not inside a longer one, or the
+    Makefile.am takes every .cc of its folder."""
+    if finds(text, ".cc"):
+        return True
     return re.search(rf"(?:^|[\s/=(]){re.escape(name)}(?=$|[\s\\)])", text, re.M) is not None

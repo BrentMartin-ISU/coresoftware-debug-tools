@@ -28,6 +28,26 @@ def test_installed_headers_pkgincludedir(tmp_path):
     assert found["trackbase/TrkrDefs.h"] == tmp_path / "offline/packages/trackbase/TrkrDefs.h"
 
 
+FOUND = """\
+HEADERS_FOUND = $(notdir $(wildcard $(srcdir)/*.h))
+SOURCES_FOUND = $(filter-out testexternals.cc %_Dict.cc,$(notdir $(wildcard $(srcdir)/*.cc)))
+pkginclude_HEADERS = $(filter-out %LinkDef.h,$(HEADERS_FOUND))
+"""  # a Makefile.am that finds its files instead of listing them
+
+
+def test_installed_headers_found_by_wildcard(tmp_path):
+    files = {"A.h": "", "B.h": "", "ALinkDef.h": "", "A.cc": ""}
+    _package(tmp_path, "offline/packages/X", FOUND, files, "AC_INIT(xdir,[1.00])\n")
+    found = layout.installed_headers(tmp_path, "offline/packages/X")
+    assert found == {f"xdir/{name}": tmp_path / "offline/packages/X" / name for name in ("A.h", "B.h")}
+
+
+def test_installed_headers_listed_beside_a_wildcard(tmp_path):
+    text = "pkginclude_HEADERS = A.h\nALL = $(wildcard $(srcdir)/*.h)\n"  # the list decides, B.h is private
+    _package(tmp_path, "offline/packages/X", text, {"A.h": "", "B.h": ""}, "AC_INIT(xdir,[1.00])\n")
+    assert set(layout.installed_headers(tmp_path, "offline/packages/X")) == {"xdir/A.h"}
+
+
 def test_installed_headers_dir_from_configure(tmp_path):
     _package(
         tmp_path,

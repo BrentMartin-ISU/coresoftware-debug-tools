@@ -294,7 +294,9 @@ void Fun4All_CaloJetProductionYear3(
     if (!manager->IsOpen()) csdebugAllInputsOpen = false;
   }
   const bool csdebugAborted = csdebugRunStatus != 0 && csdebugAllInputsOpen;
-  se->End();
+  const int csdebugEndStatus = se->End();  // csdebug: the sum of the modules' End() results
+  if (csdebugEndStatus != 0) std::cout << "CSDEBUG_ERROR End() returned " << csdebugEndStatus << std::endl;
+  const bool csdebugFailed = csdebugAborted || csdebugEndStatus != 0;
 
   // if needed, save QA output
   if (Enable::QA)
@@ -336,7 +338,7 @@ void Fun4All_CaloJetProductionYear3(
 
   // announce end and exit
   std::cout << "Jets are done!" << std::endl;
-  gSystem->Exit(csdebugAborted ? 1 : 0);  // csdebug
+  gSystem->Exit(csdebugFailed ? 1 : 0);  // csdebug
 
 }
 

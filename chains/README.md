@@ -15,7 +15,9 @@ One folder per chain the runtime analyzer runs (`csdebug runtime --chain <name>`
   The block also holds the runs the kappa CSV covers (`csdebugKappaFirstRun`, `csdebugKappaLastRun`): change them
   with the CSV. Conditions come from the live CDB.
 - **Input:** a list holds one run and one kind of DST. An entry with another run or kind stops the run with
-  `CSDEBUG_ERROR` (exit 1), and the line names the file. So does an entry that can't be opened.
+  `CSDEBUG_ERROR` (exit 1), and the line names the file. So does an entry that can't be opened. A list entry that is
+  a local file needs an absolute path too (the macro runs in its own folder). A failed `End()` (a nonzero sum of the
+  modules' results) also exits 1, and the outputs are not published.
 - **Output folder:** keep `outDir` at its default (the run's own folder), or give each run its own: two runs sharing
   one folder overwrite each other's output.
 - **Swapping the macro:** replace the file, and keep its two `csdebug` blocks (the canary at the start, the
@@ -39,7 +41,8 @@ presentation's `StreakSidebandFilter.cc:83` bug, an out-of-range read of the tow
   in the QA (`JetQA::UseBkgdSub`), and no centrality.
 - **Input checks:** the list is read by the macro itself; an empty list, a listed file that doesn't exist, or a first
   name not ending in `-<run>-<segment>.root` (1 to 9 digits in each field, as `Fun4AllUtils::GetRunSegment` reads it)
-  stops the run with `CSDEBUG_ERROR` (exit 1) instead of a clean-looking empty run.
+  stops the run with `CSDEBUG_ERROR` (exit 1) instead of a clean-looking empty run. A list entry that is a local
+  file needs an absolute path too (the macro runs in its own folder). A failed `End()` also exits 1.
 
 ## Adding a chain
 

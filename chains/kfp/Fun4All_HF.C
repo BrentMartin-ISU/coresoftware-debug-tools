@@ -645,7 +645,9 @@ void Fun4All_HF(const int nEvents = 500,
         if (!manager->IsOpen()) csdebugAllInputsOpen = false;
     }
     const bool csdebugAborted = csdebugRunStatus != 0 && csdebugAllInputsOpen;
-    se->End();
+    const int csdebugEndStatus = se->End();  // csdebug: the sum of the modules' End() results
+    if (csdebugEndStatus != 0) std::cout << "CSDEBUG_ERROR End() returned " << csdebugEndStatus << std::endl;
+    const bool csdebugFailed = csdebugAborted || csdebugEndStatus != 0;
     se->PrintTimer();
 
     // kfp_check: time in the KFParticle modules' process_event (ms), from Fun4All's per-module timers
@@ -685,10 +687,14 @@ void Fun4All_HF(const int nEvents = 500,
     }
     // ---- end csdebug ----
 
-    // csdebug: an aborted run leaves incomplete ntuples, so none is published; they stay in their processing folders
+    // csdebug: an aborted run or a failed End() leaves incomplete ntuples, so none is published; they stay in their processing folders
     if (csdebugAborted)
     {
         std::cout << "The run was aborted, so the KFParticle outputs stay in their processing folders (not published)" << std::endl;
+    }
+    else if (csdebugEndStatus != 0)
+    {
+        std::cout << "End() failed, so the KFParticle outputs stay in their processing folders (not published)" << std::endl;
     }
     else
     {
@@ -714,5 +720,5 @@ void Fun4All_HF(const int nEvents = 500,
     }
 
     std::cout << "Finished" << std::endl;
-    gSystem->Exit(csdebugAborted ? 1 : 0);  // csdebug
+    gSystem->Exit(csdebugFailed ? 1 : 0);  // csdebug
 }

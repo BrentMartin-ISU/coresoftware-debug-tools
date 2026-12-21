@@ -11,7 +11,6 @@ ASSIGN = re.compile(r"^\s*(?P<name>\w+)\s*\+?=(?P<value>.*)$", re.M)
 PKGINCLUDEDIR = re.compile(r"^\$[({]includedir[)}]/(?P<dir>[\w.+-]+)$")
 AC_INIT = re.compile(r"AC_INIT\(\s*\[?(?P<name>[\w.+-]+)\]?")
 INCLUDE = re.compile(r'^\s*#\s*include\s*(?P<open>[<"])(?P<name>[^>"]+)[>"]', re.M)
-COMMENT = re.compile(r"(?<!\\)#.*")  # make: an unescaped # starts a comment to the end of the line
 SOURCES = ("*.h", "*.hpp", "*.hh", "*.cc", "*.cpp", "*.cxx", "*.C")
 HEADERS = ("*.h", "*.hpp", "*.hh")
 # A real class definition (not a forward declaration): has a base list or a body.
@@ -25,8 +24,7 @@ def _makefile(checkout: Path, package: str) -> str:
     path = checkout / package / "Makefile.am"
     if not path.is_file():
         return ""
-    joined = path.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ")
-    return COMMENT.sub("", joined)  # after joining, as make does: a comment's trailing backslash continues it
+    return makefile_am.clean(path.read_text(encoding="utf-8", errors="replace"))
 
 
 def _values(text: str, name: str) -> list[str]:

@@ -39,10 +39,11 @@ presentation's `StreakSidebandFilter.cc:83` bug, an out-of-range read of the tow
 - **p+p or Au+Au:** set `HIJETS::is_pp` to match the input (it is `true` now). That one line switches everything the
   macros repository's p+p macro does differently: `NoBkgdSubJetReco()` instead of `HIJetReco()`, unsubtracted jets
   in the QA (`JetQA::UseBkgdSub`), and no centrality.
-- **Input checks:** the list is read by the macro itself; an empty list, a listed file that doesn't exist, or a first
-  name not ending in `-<run>-<segment>.root` (1 to 9 digits in each field, as `Fun4AllUtils::GetRunSegment` reads it)
-  stops the run with `CSDEBUG_ERROR` (exit 1) instead of a clean-looking empty run. A list entry that is a local
-  file needs an absolute path too (the macro runs in its own folder). A failed `End()` also exits 1.
+- **Input checks:** the list is read by the macro itself; an empty list, a listed file that doesn't exist or can't be
+  opened, or a first name not ending in `-<run>-<segment>.root` (1 to 9 digits in each field, as
+  `Fun4AllUtils::GetRunSegment` reads it) stops the run with `CSDEBUG_ERROR` (exit 1) instead of a clean-looking empty
+  run. A list entry that is a local file needs an absolute path too (the macro runs in its own folder). A failed
+  `End()` also exits 1.
 
 ## Adding a chain
 

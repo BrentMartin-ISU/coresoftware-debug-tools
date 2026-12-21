@@ -51,7 +51,9 @@ merged with the static sweep, with both run in parallel.
 
 ## Constraints
 
-- The stack's compiler (GCC 14) and the pinned release (`SPHENIX_RELEASE`, default ana.590), via `csdebug/settings.py`.
+- The stack's compiler (GCC 14) and the release: `SPHENIX_RELEASE` when set, otherwise the stack's newest `ana`
+  release (resolved from the `release/ana` link); set `SPHENIX_RELEASE` for repeatable comparisons. Via
+  `csdebug/settings.py`.
 - Python standard library only.
 - The fast suite (`-m "not stack"`, what CI runs) covers everything that doesn't need the cluster: the parsing,
   grouping, the setup check's messages and the chain files. It uses recorded report text.
@@ -76,8 +78,7 @@ merged with the static sweep, with both run in parallel.
 `csdebug runtime` refuses, exit 2 with one line per missing piece, unless all of these hold:
 - the OS is Linux;
 - the stack's setup script exists (`settings.setup_script`; `STACK = "none"` is refused);
-- (removed 2026-12-17: the shell's own release; the tool sources its release itself, the newest `ana` by default);
-- the release in the environment is `settings.release(config)`.
+- (removed 2026-12-17: the shell's own release; the tool sources its release itself, the newest `ana` by default).
 
 The message says what to run (for example: source the setup script for the release).
 
@@ -136,9 +137,11 @@ The run:
 
 ### 6. Rows and status
 
-**Where a report belongs:** a report whose file is inside the checkout counts against that file's package. Header
-code counts against the header's package wherever it was compiled (exam Q1). Anything else (Eigen, Acts, ROOT) goes
-in the **outside coresoftware** row.
+**Where a report belongs:** a report in a checked package's file, or in a header that package installs, counts there
+(header code against the header's package wherever it was compiled, exam Q1). Otherwise (an unchecked header, or
+Eigen, Acts, ROOT) it goes to the first stack frame in a checked package: an unchecked `ActsGeometry.h` report with an
+`ActsPropagator.cc` caller counts in `trackreco`. A libstdc++ assertion always uses the frames, as its own file is the
+standard header. Only when no frame is in a checked package does it go to the **outside coresoftware** row.
 
 **The module:** the module is the first `<Class>::process_event` (or `InitRun`/`End`) frame up the stack. It is
 shown with the file and line where the report fired.

@@ -58,7 +58,6 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
 - **The KFP baseline move can stop half done.** If both old and new files exist, the stop message names the two
   baselines even when only the last-run file conflicts; and if the second of the two moves fails, the first stays
   moved.
-- **`is_built` counts a name in a `#` comment of `Makefile.am` as built.** No real case today.
 - **`--stub` appends in place, not atomically.** An interrupted write can leave a half entry; the next load then names
   the bad entry.
 - **The slow sweep test writes its baseline inside its temporary clone.** Harmless (the clone is thrown away).

@@ -46,8 +46,10 @@
 #include <stdio.h>
 
 #include <TClassEdit.h>  // csdebug: module class names
+#include <TFile.h>       // csdebug: opens a listed file once, to know it is readable
 
 #include <cstdlib>
+#include <memory>
 #include <set>
 #include <typeinfo>
 
@@ -120,6 +122,30 @@ bool csdebugEndsWith(const std::string &name, const std::string &suffix)
 void csdebugStopUnopened(const std::string &filename)
 {
     std::cout << "CSDEBUG_ERROR cannot open the input DST " << filename << std::endl;
+    gSystem->Exit(1);
+}
+
+// csdebug: true when the name ends in -<run>-<segment>.root, as Fun4AllUtils::GetRunSegment reads it (it takes the last
+// two '-' fields of a name; with none it reads past an empty vector): the extension is exactly .root, and the run and
+// segment fields hold 1 to 9 digits (more would not fit an int)
+bool csdebugRunSegmentNameOk(const std::string &path)
+{
+    const std::string base = path.substr(path.find_last_of('/') + 1);
+    const auto dot = base.rfind('.');
+    const std::string stem = dot == std::string::npos ? std::string() : base.substr(0, dot);
+    const auto dash2 = stem.rfind('-');
+    const auto dash1 = dash2 == std::string::npos || dash2 == 0 ? std::string::npos : stem.rfind('-', dash2 - 1);
+    if (dot == std::string::npos || base.substr(dot) != ".root" || dash1 == std::string::npos) return false;
+    const std::string run = stem.substr(dash1 + 1, dash2 - dash1 - 1);
+    const std::string segment = stem.substr(dash2 + 1);
+    return !run.empty() && run.size() <= 9 && run.find_first_not_of("0123456789") == std::string::npos
+           && !segment.empty() && segment.size() <= 9 && segment.find_first_not_of("0123456789") == std::string::npos;
+}
+
+// csdebug: stops the run for a name csdebugRunSegmentNameOk refuses
+void csdebugStopBadName(const std::string &path)
+{
+    std::cout << "CSDEBUG_ERROR no -<run>-<segment>.root (1 to 9 digits in each field) in the input's name: " << path << std::endl;
     gSystem->Exit(1);
 }
 
@@ -214,6 +240,12 @@ void Fun4All_HF(const int nEvents = 500,
             gSystem->Exit(1);
         }
 
+        // csdebug: GetRunSegment is undefined for a name without -<run>-<segment>, so check every name first
+        for (const auto &dstFile : dstFiles)
+        {
+            if (!csdebugRunSegmentNameOk(dstFile)) csdebugStopBadName(dstFile);
+        }
+
         // csdebug: the setup is read from the first entry only, so every entry must be the same run and kind of DST
         const int firstRun = Fun4AllUtils::GetRunSegment(dstFiles[0]).first;
         const std::string firstKind = csdebugDstKind(dstFiles[0]);
@@ -260,9 +292,16 @@ void Fun4All_HF(const int nEvents = 500,
                     listin = new Fun4AllDstInputManager("InputManager");
                     se->registerInputManager(listin);
                 }
-                // csdebug: opened only during the run, where a missing one is skipped; so look for it now (not a remote one)
+                // csdebug: opened only during the run, where a missing or unreadable one is skipped; so open it now
+                // with ROOT (not an input manager, whose fileopen reads into the server's tree). Not a remote one.
                 const std::string located = DBInterface::instance()->location(dstFile);
-                if (located.find("://") == std::string::npos && gSystem->AccessPathName(located.c_str(), kReadPermission)) csdebugStopUnopened(dstFile);
+                if (located.find("://") == std::string::npos)
+                {
+                    if (gSystem->AccessPathName(located.c_str(), kReadPermission)) csdebugStopUnopened(dstFile);
+                    std::unique_ptr<TFile> probe(TFile::Open(located.c_str(), "READ"));
+                    const bool readable = probe && !probe->IsZombie();
+                    if (!readable) csdebugStopUnopened(dstFile);
+                }
                 listin->AddFile(dstFile);
             }
             else
@@ -282,6 +321,7 @@ void Fun4All_HF(const int nEvents = 500,
 
     if (IsDstFile)
     {
+        if (!csdebugRunSegmentNameOk(inputDST)) csdebugStopBadName(inputDST);  // csdebug
         std::pair<int, int> runseg = Fun4AllUtils::GetRunSegment(inputDST);
         runnumber = runseg.first;
         segment = runseg.second;

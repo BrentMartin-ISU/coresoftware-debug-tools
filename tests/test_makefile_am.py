@@ -76,6 +76,25 @@ def test_built_when_the_makefile_finds_its_sources():
     assert finds("H = $(wildcard $(srcdir)/*.h)\n", ".h") and not finds("H = $(wildcard $(srcdir)/*.hpp)\n", ".h")
 
 
+def test_filter_out_drops_matching_files_of_a_wildcard():
+    real = "S = $(filter-out testexternals.cc %_Dict.cc,$(notdir $(wildcard $(srcdir)/*.cc)))\n"  # KFParticle_sPHENIX
+    assert is_built("A.cc", real) and not is_built("Broken_Dict.cc", real) and not is_built("testexternals.cc", real)
+    exact = "S = $(filter-out Old.cc,$(wildcard *.cc))\n"
+    assert not is_built("Old.cc", exact) and is_built("New.cc", exact) and is_built("Old2.cc", exact)
+    braces = "S = ${filter-out $(srcdir)/%_Dict.cc ${srcdir}/Old.cc,$(wildcard $(srcdir)/*.cc)}\n"
+    assert not is_built("X_Dict.cc", braces) and not is_built("Old.cc", braces) and is_built("A.cc", braces)
+    assert is_built("X_Dict.cc", "S = $(wildcard *.cc)\n")  # no filter-out: all built
+    assert is_built("Old.cc", "S = $(filter-out Old.cc,$(wildcard *.cc))\nT = Old.cc\n")  # named elsewhere
+
+
+def test_clean_joins_continuations_before_dropping_comments():
+    from csdebug.makefile_am import clean
+
+    text = "# disabled \\\nlibx_la_SOURCES = $(wildcard *.cc)\nA = 1 # note\nB = a\\#b\n"
+    assert clean(text) == "\nA = 1 \nB = a\\#b\n"
+    assert not is_built("New.cc", clean(text))
+
+
 def test_built_after_slash_or_paren():
     assert is_built("A.cc", "x_SOURCES = sub/A.cc\n") and is_built("B.cc", "y = $(wildcard B.cc)\n")
 

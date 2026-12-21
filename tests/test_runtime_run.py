@@ -2,6 +2,8 @@
 (no build or run here: those need a cluster node)."""
 
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -276,9 +278,19 @@ def _past_the_build(tmp_path, monkeypatch):
         monkeypatch.setattr(run.build, step, lambda *args: tmp_path / "canary.so")
 
 
+def _fake_root(code):
+    """A stand-in for run.bounded that, like the real one, creates the log."""
+
+    def fake(command, cwd, env, log, timeout):
+        log.write_text("", encoding="utf-8")
+        return code
+
+    return fake
+
+
 def test_the_release_is_recorded(tmp_path, monkeypatch, capsys):
     _past_the_build(tmp_path, monkeypatch)  # the default release moves, so each run says which one it used
-    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: run.subprocess.CompletedProcess(args, 0))
+    monkeypatch.setattr(run, "bounded", _fake_root(0))
     run.main(["--chain", "kfp"])
     (found,) = tmp_path.glob("runs/*/findings.json")
     assert json.loads(found.read_text(encoding="utf-8"))["run"]["release"] == "ana.590"
@@ -289,10 +301,10 @@ def test_run_stage_errors_exit_2(tmp_path, monkeypatch, capsys):
     # past the build: a missing root.exe (or a full disk making the run folder) is "could not run", not a traceback
     _past_the_build(tmp_path, monkeypatch)
 
-    def no_root(*args, **kwargs):
+    def no_root(*args):
         raise FileNotFoundError(2, "No such file or directory", "root.exe")
 
-    monkeypatch.setattr(run.subprocess, "run", no_root)
+    monkeypatch.setattr(run, "bounded", no_root)
     assert run.main(["--chain", "kfp"]) == 2
     err = capsys.readouterr().err
     assert "root.exe" in err and "Traceback" not in err
@@ -338,8 +350,8 @@ def test_header_hits_maps_the_owner_of_the_reports_own_location():
     from csdebug.clang_tidy import Note
     from csdebug.runtime.report import Report, Roots
 
-    everywhere = Roots("/x/co", ["a/checked", "b/unchecked"], {"unchecked/U.h": "b/unchecked"})
-    roots = Roots("/x/co", ["a/checked"], {})
+    everywhere = Roots("/x/co", ["a/checked", "b/unchecked"], {"unchecked/U.h": "b/unchecked"}, {})
+    roots = Roots("/x/co", ["a/checked"], {}, {})
     first = Report("/x/install/include/unchecked/U.h", 5, 1, "m", (Note("/x/co/a/checked/A.cc", 1, 1, "f"),))
     own = Report("/x/co/a/checked/C.cc", 3, 1, "m3", ())
     assert run.header_hits([first, own], ["a/checked"], roots, everywhere) == {"b/unchecked": "a/checked"}
@@ -352,9 +364,9 @@ def test_header_hits_reads_every_report_in_either_order():
     from csdebug.runtime.report import Report, Roots
 
     everywhere = Roots(
-        "/x/co", ["a/one", "a/two", "b/u1", "b/u2"], {"u1/U.h": "b/u1", "u2/U.h": "b/u2", "one/O.h": "a/one"}
+        "/x/co", ["a/one", "a/two", "b/u1", "b/u2"], {"u1/U.h": "b/u1", "u2/U.h": "b/u2", "one/O.h": "a/one"}, {}
     )
-    roots = Roots("/x/co", ["a/one", "a/two"], {})
+    roots = Roots("/x/co", ["a/one", "a/two"], {}, {})
 
     def make(header, caller):
         return Report(f"/x/install/include/{header}", 5, 1, "same", (Note(f"/x/co/{caller}", 1, 1, "f"),))
@@ -398,7 +410,7 @@ def test_fallback_reports_read_assertions_from_root_log():
 def test_unwritable_findings_json_is_1_not_2(tmp_path, monkeypatch, capsys):
     # the run did run: only its findings file is lost
     _past_the_build(tmp_path, monkeypatch)
-    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: run.subprocess.CompletedProcess(args, 0))
+    monkeypatch.setattr(run, "bounded", _fake_root(0))
     real = Path.write_text
 
     def full_disk(self, *args, **kwargs):
@@ -409,3 +421,88 @@ def test_unwritable_findings_json_is_1_not_2(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(Path, "write_text", full_disk)
     assert run.main(["--chain", "kfp"]) == 1
     assert "findings.json" in capsys.readouterr().err
+
+
+def _alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="reads /proc to see that the child is gone")
+def test_bounded_stops_the_whole_process_group(tmp_path):
+    env = {"PATH": os.environ["PATH"]}
+    start = time.monotonic()
+    code = run.bounded(["sh", "-c", "sleep 30 & echo $! > pid; wait"], tmp_path, env, tmp_path / "log", 1)
+    assert code is None and time.monotonic() - start < 10
+    pid = int((tmp_path / "pid").read_text())
+    for _ in range(20):  # the kill is sent; give the system a moment to reap
+        if not _alive(pid):
+            break
+        time.sleep(0.1)
+    assert not _alive(pid)
+
+
+def test_bounded_returns_the_exit_code_and_writes_the_log(tmp_path):
+    env = {"PATH": os.environ["PATH"]}
+    assert run.bounded(["sh", "-c", "echo hi; exit 3"], tmp_path, env, tmp_path / "log", 30) == 3
+    assert (tmp_path / "log").read_text() == "hi\n"
+
+
+def test_bounded_raises_oserror_for_a_missing_program(tmp_path):
+    with pytest.raises(OSError):
+        run.bounded(["no-such-program-csdebug"], tmp_path, {"PATH": ""}, tmp_path / "log", 5)
+
+
+def test_a_macro_timeout_is_a_stop_with_the_old_message(tmp_path, monkeypatch, capsys):
+    _past_the_build(tmp_path, monkeypatch)
+    monkeypatch.setattr(run, "bounded", _fake_root(None))
+    run.main(["--chain", "kfp", "--timeout", "7"])
+    assert "ran past --timeout 7 s" in capsys.readouterr().err
+    (found,) = tmp_path.glob("runs/*/findings.json")
+    assert json.loads(found.read_text(encoding="utf-8"))["run"]["returncode"] == -9
+
+
+@pytest.mark.parametrize(
+    ("given", "want"),
+    [
+        ("offline/packages/trackreco", "offline/packages/trackreco"),
+        ("offline/packages/trackreco/", "offline/packages/trackreco"),
+        ("./offline/packages/trackreco", "offline/packages/trackreco"),
+        ("offline/packages/../packages/trackreco", "offline/packages/trackreco"),
+        ("{root}/offline/packages/trackreco", "offline/packages/trackreco"),
+    ],
+)
+def test_package_path_is_checkout_relative(tmp_path, given, want):
+    assert run.package_path(tmp_path, given.format(root=tmp_path.resolve())) == want
+
+
+@pytest.mark.parametrize("given", ["../outside", "/elsewhere/pkg", "offline/../..", "."])
+def test_package_path_refuses_what_is_not_inside(tmp_path, given):
+    with pytest.raises(ValueError, match="not inside"):
+        run.package_path(tmp_path, given)
+
+
+def test_whitespace_in_the_checkout_path_is_refused(tmp_path, monkeypatch, capsys):
+    _past_the_build(tmp_path, monkeypatch)
+    spaced = tmp_path / "core software"
+    spaced.mkdir()
+    monkeypatch.chdir(spaced)
+    assert run.main(["--chain", "kfp"]) == 2
+    err = capsys.readouterr().err
+    assert "holds whitespace" in err and "move it" in err and "Traceback" not in err
+
+
+def test_package_option_is_canonical_in_main(tmp_path, monkeypatch, capsys):
+    _past_the_build(tmp_path, monkeypatch)
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "Makefile.am").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    built = []
+    monkeypatch.setattr(run.build, "build_package", lambda checkout, package, *args: built.append(package))
+    monkeypatch.setattr(run, "bounded", _fake_root(0))
+    run.main(["--chain", "kfp", "--package", "pkg/"])
+    assert built == ["pkg"]
+    assert run.main(["--chain", "kfp", "--package", "../x"]) == 2
+    assert "not inside" in capsys.readouterr().err

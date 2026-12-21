@@ -1,10 +1,7 @@
 """csdebug/runtime/cases.py: the judging of runtime case results, the driver files and their expectations, the log
 reading and the bounded run (no build here: the drivers are built and run by the stack test)."""
 
-import os
-import time
 import tomllib
-from pathlib import Path
 
 import pytest
 
@@ -50,6 +47,18 @@ def test_blind_case_with_report_fails():
 def test_blind_case_silent_ok():
     [(_, ok, line)] = cases.judge({"a": BLIND}, {"a": []})
     assert ok and "skips" in line
+
+
+def test_blind_case_needs_the_driver_to_end_well():
+    # a driver that died before the bug (a library that did not load: exit 127) proves nothing
+    [(_, ok, line)] = cases.judge({"a": BLIND}, {"a": []}, {"a": 127})
+    assert not ok and line.startswith("FAIL  a:") and "exit 127" in line
+    assert cases.judge({"a": BLIND}, {"a": []}, {"a": 0})[0][1]
+
+
+def test_flagged_case_may_die_of_its_bug():
+    # a recoverable null report is followed by the real read: SIGSEGV, so the exit code does not count
+    assert cases.judge({"a": NULL}, {"a": [rep(NULL_MESSAGE)]}, {"a": -11})[0][1]
 
 
 def test_blind_case_without_driver_says_not_run():
@@ -109,29 +118,3 @@ def test_read_reports_from_both_logs(tmp_path):
     messages = [r.message for r in cases.read_reports(tmp_path, output)]
     # the program's output counts only for assertions (the handler's fallback); both log files are read
     assert sorted(messages) == sorted([NULL_MESSAGE, ASSERT_MESSAGE, ASSERT_MESSAGE])
-
-
-def _alive(pid: int) -> bool:
-    try:
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError:
-        return False
-
-
-def test_bounded_stops_the_whole_process_group(tmp_path):
-    env = {"PATH": os.environ["PATH"]}
-    start = time.monotonic()
-    code = cases.bounded(["sh", "-c", "sleep 30 & echo $! > pid; wait"], tmp_path, env, tmp_path / "log", 1)
-    assert code is None and time.monotonic() - start < 10
-    pid = int((tmp_path / "pid").read_text())
-    for _ in range(20):  # the kill is sent; give the system a moment to reap
-        if not _alive(pid):
-            break
-        time.sleep(0.1)
-    assert not _alive(pid)
-
-
-def test_bounded_returns_the_exit_code_and_writes_the_log(tmp_path):
-    env = {"PATH": os.environ["PATH"]}
-    assert cases.bounded(["sh", "-c", "echo hi; exit 3"], tmp_path, env, tmp_path / "log", 30) == 3
-    assert (tmp_path / "log").read_text() == "hi\n"

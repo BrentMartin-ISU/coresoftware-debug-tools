@@ -71,6 +71,7 @@ class Roots(NamedTuple):
     checkout: str  # resolved, as the frames print it
     packages: list[str]  # the checked packages, checkout-relative
     installed: dict[str, str]  # "<dir>/<name>.h" to the checked package that installs it (layout.header_owners)
+    sources: dict[str, str]  # the same names to their checkout-relative file (a header installed from a subfolder)
 
 
 @dataclass(frozen=True)
@@ -148,7 +149,8 @@ def _relative(path: str, roots: Roots) -> str:
     if path.startswith(prefix):
         return path[len(prefix) :]
     if (included := INCLUDED.search(path)) and (package := roots.installed.get(included["name"])):
-        return f"{package}/{included['name'].rsplit('/', 1)[-1]}"
+        # the install flattens detail/Top.h to Top.h, so only the source map knows the subfolder
+        return roots.sources.get(included["name"]) or f"{package}/{included['name'].rsplit('/', 1)[-1]}"
     return path
 
 

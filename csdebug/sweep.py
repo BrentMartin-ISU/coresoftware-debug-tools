@@ -297,7 +297,7 @@ def run(argv: list[str]) -> int:
     if args.baseline is None and pkg == compile_commands.KFP and (moved := migrate(repo)):
         print(moved, file=sys.stderr)
     path = args.baseline or baseline_path(repo, pkg)
-    makefile = (repo / pkg / "Makefile.am").read_text(encoding="utf-8", errors="replace")
+    makefile = makefile_am.clean((repo / pkg / "Makefile.am").read_text(encoding="utf-8", errors="replace"))
     not_built = [f for f in files if not makefile_am.is_built(f.rsplit("/", 1)[-1], makefile)]
     env = _env()
     flags, unknown = makefile_am.cppflags(makefile, env)

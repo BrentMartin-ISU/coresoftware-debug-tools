@@ -19,8 +19,10 @@ import argparse
 import contextlib
 import fcntl
 import json
+import os
 import platform
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -38,6 +40,54 @@ from csdebug.sweep import packages as all_packages
 
 LOG_CAP = 1 << 30  # bytes of UBSan logs read; past it the summary says so
 CANARY_REPORT = re.compile(r"canary\.cc:\d+:\d+: runtime error")
+
+
+def bounded(command: list[str], cwd: Path, env: Mapping[str, str], log: Path, timeout: int) -> int | None:
+    """Run in its own session with the output in `log`; the exit code, or None when it ran past `timeout` (the whole
+    process group is killed)."""
+    with open(log, "w", encoding="utf-8") as out:
+        p = subprocess.Popen(
+            command, cwd=cwd, env=dict(env), stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+        )
+        try:
+            return p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            return None
+        except BaseException:  # Ctrl-C reaches only us: stop the child too
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            raise
+
+
+def package_path(checkout: Path, given: str) -> str:
+    """A --package as the checkout-relative POSIX path ("pkg/", "./pkg" and an absolute path all become "pkg"); a
+    ValueError when it is not inside the checkout."""
+    top = checkout.resolve()
+    path = (top / given).resolve()
+    if path == top or not path.is_relative_to(top):
+        raise ValueError(f"--package {given} is not inside the checkout {top}")
+    return path.relative_to(top).as_posix()
+
+
+def refuse_whitespace(checkout: Path) -> None:
+    """The checkout's path goes into the compiler flags and autotools, which split at spaces."""
+    if any(c.isspace() for c in str(checkout.resolve())):
+        raise ValueError(
+            f"this checkout's path holds whitespace ({checkout.resolve()}): the compiler flags and autotools split "
+            "paths at spaces, so move it"
+        )
+
+
+def roots_of(checkout: Path, packages: list[str]) -> report.Roots:
+    """Where reports are placed: the installed headers of `packages`, each with its owner and its file in the checkout."""
+    sources = {
+        name: path.relative_to(checkout).as_posix()
+        for package in packages
+        for name, path in layout.installed_headers(checkout, package).items()
+    }
+    return report.Roots(str(checkout.resolve()), packages, layout.header_owners(checkout, packages), sources)
 
 
 def run_env(env: Mapping[str, str], install: Path, run_dir: Path, canary: Path) -> dict[str, str]:
@@ -263,11 +313,13 @@ def main(argv: list[str]) -> int:
         checkout = Path.cwd()
         try:
             check_checkout(checkout)
+            refuse_whitespace(checkout)
             release = stack.release()
             env = stack.stack_env(release)
             chain = setup.load_chain(args.chain, checkout)
-            packages = list(chain.packages) + [p for p in args.package if p not in chain.packages]
-            for package in args.package:
+            extra = [package_path(checkout, p) for p in args.package]
+            packages = list(chain.packages) + [p for p in dict.fromkeys(extra) if p not in chain.packages]
+            for package in extra:
                 if not (checkout / package / "Makefile.am").is_file():
                     raise ValueError(f"{package} has no Makefile.am in {checkout}")
             everywhere = all_packages(checkout)
@@ -290,19 +342,16 @@ def main(argv: list[str]) -> int:
         try:
             run_dir.mkdir(parents=True)
             print(f"runtime: running {call} in {run_dir}", flush=True)
-            with open(run_dir / "root.log", "w", encoding="utf-8") as out:
-                try:
-                    returncode = subprocess.run(
-                        ["root.exe", "-b", "-q", call],
-                        cwd=run_dir,
-                        env=run_env(env, folder / "install", run_dir, canary),
-                        stdout=out,
-                        stderr=subprocess.STDOUT,
-                        timeout=args.timeout,
-                    ).returncode
-                except subprocess.TimeoutExpired:  # it started: the summary still reads what it wrote
-                    print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
-                    returncode = -9
+            code = bounded(
+                ["root.exe", "-b", "-q", call],
+                run_dir,
+                run_env(env, folder / "install", run_dir, canary),
+                run_dir / "root.log",
+                args.timeout,
+            )
+            if code is None:  # it started: the summary still reads what it wrote
+                print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
+            returncode = -9 if code is None else code
             stdout = (run_dir / "root.log").read_text(encoding="utf-8", errors="replace")
             ubsan, capped = _read_logs(run_dir)
         except OSError as e:  # a full disk, no access, no root.exe: it could not run
@@ -312,15 +361,10 @@ def main(argv: list[str]) -> int:
         for text in ubsan:
             reports.extend(report.parse_ubsan(text))
         kept, quieted = report.quiet(reports)
-        roots = report.Roots(str(checkout.resolve()), packages, layout.header_owners(checkout, packages))
+        roots = roots_of(checkout, packages)
         rows = report.group(kept, roots, set(packages) if mixed else set())
         classes = layout.module_classes(checkout, packages)
-        reached = header_hits(
-            kept,
-            packages,
-            roots,
-            report.Roots(roots.checkout, everywhere, layout.header_owners(checkout, everywhere)),
-        )
+        reached = header_hits(kept, packages, roots, roots_of(checkout, everywhere))
         libraries = {p: layout.libraries(checkout, p) for p in packages}
         package_statuses = statuses(
             packages, loaded_libs(stdout), ran_modules(stdout), folder / "install", libraries, classes, reached

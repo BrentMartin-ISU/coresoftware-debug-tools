@@ -114,8 +114,8 @@ extern "C" void csdebug_assert_fail(const char* file, int line, const char* func
   const auto site = std::make_pair(reinterpret_cast<std::uintptr_t>(frames[1]),
                                    n > 2 ? reinterpret_cast<std::uintptr_t>(frames[2]) : std::uintptr_t{0});
   pthread_mutex_lock(&mutex);
-  const bool first = seen.insert(site).second;
-  if (first)
+  // the site is remembered only once a write succeeded, so a report that was never written is tried again at the next hit
+  if (seen.count(site) == 0)
   {
     std::string text;
     append(text, "%s:%d:1: runtime error: libstdc++ assertion '%s' failed in %s\n", file, line, condition, function);
@@ -127,9 +127,14 @@ extern "C" void csdebug_assert_fail(const char* file, int line, const char* func
     }
     append(text, "\n");
     const char* path = std::getenv("CSDEBUG_ASSERT_LOG");
-    if (path == nullptr || !append_to_file(path, text))
+    bool written = path != nullptr && append_to_file(path, text);
+    if (!written)
     {
-      std::fwrite(text.data(), 1, text.size(), stderr);
+      written = std::fwrite(text.data(), 1, text.size(), stderr) == text.size() && std::fflush(stderr) == 0;
+    }
+    if (written)
+    {
+      seen.insert(site);
     }
   }
   pthread_mutex_unlock(&mutex);

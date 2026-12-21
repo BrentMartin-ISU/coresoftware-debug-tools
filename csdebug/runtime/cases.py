@@ -6,14 +6,13 @@ assertion log going to its own folder in out/<clone>/runtime/cases/. csdebug/cas
 what the checks must report: flagged = "null" | "bounds" | "assert" (a report whose message has "null pointer",
 "out of bounds" or "libstdc++ assertion"), or flagged = false with the reason (a blind spot; it fails if it starts
 reporting). A blind case without a driver is not run. A recoverable null report is followed by the real null read, so
-a driver may die of SIGSEGV: only the logged reports count, never the exit code.
+a driver of a flagged case may die of SIGSEGV: only the logged reports count, not its exit code. A blind driver
+must return 0: a nonzero exit (a library that did not load, exit 127) means it never reached the bug, and silence
+then proves nothing.
 Prints "ok"/"FAIL" per case and "runtime cases: N ok, M failed". Exit 0: all as expected; 1: some not; 2: could not run.
 """
 
-import os
 import shutil
-import signal
-import subprocess
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -32,7 +31,7 @@ def load_expected(path: Path = DRIVERS / "expected.toml") -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
-def _verdict(case: str, entry: dict, got: list[report.Report] | str | None) -> tuple[bool, str]:
+def _verdict(case: str, entry: dict, got: list[report.Report] | str | None, code: int = 0) -> tuple[bool, str]:
     flagged, reason = entry["flagged"], entry.get("reason")
     if isinstance(got, str):
         return False, f"FAIL  {case}: the driver did not run: {got}"
@@ -41,6 +40,8 @@ def _verdict(case: str, entry: dict, got: list[report.Report] | str | None) -> t
             return False, f"FAIL  {case}: expected {flagged} but there is no driver"
         return True, f"ok    {case}: blind spot, not run ({reason})"
     if flagged is False:
+        if code != 0:
+            return False, f"FAIL  {case}: the driver ended with exit {code}, so it may not have reached the bug"
         if got:
             return False, f"FAIL  {case}: expected nothing (blind spot), got: {got[0].message}"
         return True, f"ok    {case}: blind spot, silent ({reason})"
@@ -50,9 +51,11 @@ def _verdict(case: str, entry: dict, got: list[report.Report] | str | None) -> t
     return False, f"FAIL  {case}: expected {flagged}, got {got[0].message if got else 'nothing'}"
 
 
-def judge(expected: dict, reports_by_case: dict[str, list[report.Report] | str]) -> list[tuple[str, bool, str]]:
+def judge(
+    expected: dict, reports_by_case: dict[str, list[report.Report] | str], exit_codes: dict[str, int] | None = None
+) -> list[tuple[str, bool, str]]:
     """(case, ok, line to print) per expectation; a str value is why its driver could not run, a case that is not in
-    reports_by_case has no driver."""
+    reports_by_case has no driver. exit_codes: each driver's exit code (0 when a case has none)."""
     results = []
     for case, entry in sorted(expected.items()):
         if not isinstance(entry, dict):
@@ -62,7 +65,7 @@ def judge(expected: dict, reports_by_case: dict[str, list[report.Report] | str])
             raise ValueError(f"expected.toml: {case} is a blind spot without a reason")
         if flagged is not False and flagged not in KINDS:
             raise ValueError(f"expected.toml: {case} needs flagged = {' | '.join(KINDS)} or flagged = false")
-        results.append((case, *_verdict(case, entry, reports_by_case.get(case))))
+        results.append((case, *_verdict(case, entry, reports_by_case.get(case), (exit_codes or {}).get(case, 0))))
     return results
 
 
@@ -75,42 +78,23 @@ def read_reports(folder: Path, output: str) -> list[report.Report]:
     return reports
 
 
-def bounded(command: list[str], cwd: Path, env: Mapping[str, str], log: Path, timeout: int) -> int | None:
-    """Run in its own session with the output in `log`; the exit code, or None when it ran past `timeout` (the whole
-    process group is killed)."""
-    with open(log, "w", encoding="utf-8") as out:
-        p = subprocess.Popen(
-            command, cwd=cwd, env=dict(env), stdout=out, stderr=subprocess.STDOUT, start_new_session=True
-        )
-        try:
-            return p.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
-            p.wait()
-            return None
-        except BaseException:  # Ctrl-C reaches only us: stop the child too
-            os.killpg(p.pid, signal.SIGKILL)
-            p.wait()
-            raise
-
-
-def run_driver(driver: Path, work: Path, env: Mapping[str, str]) -> list[report.Report] | str:
-    """Build and run one driver in `work`: its reports, or why it could not run."""
+def run_driver(driver: Path, work: Path, env: Mapping[str, str]) -> tuple[list[report.Report], int] | str:
+    """Build and run one driver in `work`: its reports and exit code, or why it could not run."""
     work.mkdir()
     lib = work.parent / "install" / "lib"
     flags = [*env["CXXFLAGS"].split(), *env["LDFLAGS"].split()]
     compile_ = ["g++", *flags, "-o", "driver", str(driver), *env["LIBS"].split(), f"-Wl,-rpath,{lib}"]
-    code = bounded(compile_, work, env, work / "compile.log", COMPILE_TIMEOUT)
+    code = run.bounded(compile_, work, env, work / "compile.log", COMPILE_TIMEOUT)
     if code is None:
         return f"the compile ran past {COMPILE_TIMEOUT} s and was stopped"
     if code != 0:
         return f"did not compile (exit {code}; log: {work / 'compile.log'})"
     options = f"print_stacktrace=1:halt_on_error=0:log_path={work}/ubsan"
     run_env = {**env, "UBSAN_OPTIONS": options, "CSDEBUG_ASSERT_LOG": str(work / build.ASSERT_LOG)}
-    code = bounded([str(work / "driver")], work, run_env, work / "out.log", RUN_TIMEOUT)
+    code = run.bounded([str(work / "driver")], work, run_env, work / "out.log", RUN_TIMEOUT)
     if code is None:
         return f"it ran past {RUN_TIMEOUT} s and was stopped"
-    return read_reports(work, (work / "out.log").read_text(encoding="utf-8", errors="replace"))
+    return read_reports(work, (work / "out.log").read_text(encoding="utf-8", errors="replace")), code
 
 
 def run_cases() -> int:
@@ -124,8 +108,10 @@ def run_cases() -> int:
             print(f"runtime cases: building the assertion handler and the drivers in {folder}", flush=True)
             build.build_assert_handler(folder, build_env)
             drivers = {p.stem: p for p in sorted(DRIVERS.glob("*.cc"))}
-            by_case = {case: run_driver(path, folder / case, build_env) for case, path in drivers.items()}
-        results = judge(expected, by_case)
+            ran = {case: run_driver(path, folder / case, build_env) for case, path in drivers.items()}
+        by_case = {case: got if isinstance(got, str) else got[0] for case, got in ran.items()}
+        codes = {case: got[1] for case, got in ran.items() if not isinstance(got, str)}
+        results = judge(expected, by_case, codes)
     except (RuntimeError, ValueError, OSError, build.BuildError, tomllib.TOMLDecodeError) as e:
         print(f"runtime cases: {e}", file=sys.stderr)
         return 2

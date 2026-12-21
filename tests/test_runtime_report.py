@@ -17,6 +17,7 @@ ROOTS = Roots(
     checkout="/x/co",
     packages=[TRACKRECO, TRACKBASE, JETBACKGROUND],
     installed={"trackbase/TrkrDefs.h": TRACKBASE},
+    sources={},
 )
 NULL_LOAD = """\
 /x/co/offline/packages/trackreco/A.cc:12:5: runtime error: load of null pointer of type 'int'
@@ -180,7 +181,7 @@ def test_sample_end_to_end():
     assert rows[2].finding.file == "offline/packages/trackbase/TrkrDefs.h"
 
 
-FLAT = Roots(checkout="/x/co", packages=[TRACKBASE], installed={"Top.h": TRACKBASE})
+FLAT = Roots(checkout="/x/co", packages=[TRACKBASE], installed={"Top.h": TRACKBASE}, sources={})
 
 
 def test_flat_installed_header():
@@ -192,3 +193,19 @@ def test_flat_installed_header():
     assert (row.package, row.finding.file) == (TRACKBASE, f"{TRACKBASE}/Top.h")
     assert package_of("/x/offline_main/include/eigen3/Top.h", FLAT) is None  # more parts after include/
     assert package_of("/x/include/other/include/Top.h", FLAT) == TRACKBASE  # the last include/ wins
+
+
+def test_header_installed_from_a_subfolder_maps_to_its_own_file():
+    # pkginclude_HEADERS = detail/Top.h lives at <package>/detail/Top.h, not <package>/Top.h
+    roots = Roots(
+        "/x/co",
+        [TRACKBASE],
+        {"trackbase/Top.h": TRACKBASE, "Flat.h": TRACKBASE},
+        {"trackbase/Top.h": f"{TRACKBASE}/detail/Top.h"},
+    )
+    text = "/x/install/include/trackbase/Top.h:7:3: runtime error: load of null pointer of type 'int'\n"
+    (row,) = group(parse_ubsan(text), roots, set())
+    assert row.finding.file == f"{TRACKBASE}/detail/Top.h"
+    flat = "/x/install/include/Flat.h:7:3: runtime error: load of null pointer of type 'int'\n"
+    (row,) = group(parse_ubsan(flat), roots, set())  # no source known: today's guess
+    assert row.finding.file == f"{TRACKBASE}/Flat.h"

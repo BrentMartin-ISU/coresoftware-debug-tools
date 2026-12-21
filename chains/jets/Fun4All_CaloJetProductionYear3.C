@@ -42,11 +42,13 @@
 #include <phool/recoConsts.h>
 
 #include <TClassEdit.h>  // csdebug: module class names
+#include <TFile.h>       // csdebug: opens a listed file once, to know it is readable
 #include <TSystem.h>
 
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <typeinfo>
 #include <optional>
@@ -146,7 +148,7 @@ void Fun4All_CaloJetProductionYear3(
   se->Verbosity(1);
 
   // csdebug: read the list here (AddListFile drops a last line without a newline), and fail on anything that would
-  // otherwise give an empty run that looks clean: no entries, a missing file, a name without -<run>-<segment>.
+  // otherwise give an empty run that looks clean: no entries, a missing or unreadable file, a name without -<run>-<segment>.
   std::ifstream files(inlist);
   std::vector<std::string> dstFiles;
   for (std::string line; std::getline(files, line);)
@@ -157,6 +159,18 @@ void Fun4All_CaloJetProductionYear3(
     {
       std::cout << "CSDEBUG_ERROR listed file not found: " << line << std::endl;
       gSystem->Exit(1);
+    }
+    if (line.find("://") == std::string::npos)
+    {
+      // csdebug: Fun4All skips a file it can't open during the run, so open it now with ROOT (not an input manager,
+      // whose fileopen reads into the server's tree)
+      std::unique_ptr<TFile> probe(TFile::Open(line.c_str(), "READ"));
+      const bool readable = probe && !probe->IsZombie();
+      if (!readable)
+      {
+        std::cout << "CSDEBUG_ERROR listed file cannot be opened: " << line << std::endl;
+        gSystem->Exit(1);
+      }
     }
     dstFiles.push_back(line);
   }

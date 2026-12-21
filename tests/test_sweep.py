@@ -303,6 +303,22 @@ def test_not_built_failure_does_not_block_accept(tmp_path, monkeypatch, capsys):
     assert any(row.startswith("not checked: pkg/A.cc") for row in capsys.readouterr().out.splitlines())
 
 
+def test_commented_wildcard_continued_line_is_not_built(tmp_path, monkeypatch, capsys):
+    calls: list = []
+    make = "libpkg_la_SOURCES = A.cc\n# disabled \\\nlibx_la_SOURCES = $(wildcard *.cc)\n"
+    package(tmp_path, monkeypatch, make, {"A.cc": [], "Dead.cc": []}, calls)
+    assert sweep.main(["--package", "pkg", "--baseline", str(tmp_path / "b.json")]) == 0
+    assert "not built: pkg/Dead.cc" in capsys.readouterr().out.splitlines()
+
+
+def test_filter_out_dict_failure_does_not_block_accept(tmp_path, monkeypatch):
+    calls: list = []
+    error = Diagnostic("pkg/Broken_Dict.cc", 1, 1, "error", "boom", ())
+    make = "S = $(filter-out %_Dict.cc,$(wildcard *.cc))\n"
+    package(tmp_path, monkeypatch, make, {"A.cc": [], "Broken_Dict.cc": [error]}, calls)
+    assert sweep.main(["--package", "pkg", "--accept", "--baseline", str(tmp_path / "b.json")]) == 0
+
+
 def test_built_failure_still_blocks_accept(tmp_path, monkeypatch):
     calls: list = []
     error = Diagnostic("pkg/A.cc", 1, 1, "error", "boom", ())

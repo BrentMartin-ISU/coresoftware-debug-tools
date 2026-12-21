@@ -78,16 +78,44 @@ def cppflags(text: str, env: Mapping[str, str]) -> tuple[list[str], list[str]]:
     return flags, unknown
 
 
+SRCDIR = r"(?:\$[({]srcdir[)}]/)?"
+FILTER_OUT = re.compile(r"\$[({]filter-out\s+(?P<patterns>[^,]*),")
+COMMENT = re.compile(r"(?<!\\)#.*")  # make: an unescaped # starts a comment to the end of the line
+
+
+def clean(text: str) -> str:
+    """The Makefile.am as make reads it: continued lines joined, then comments removed (a comment ending in a
+    backslash continues onto the next line, so that line is part of the comment)."""
+    return COMMENT.sub("", text.replace("\\\n", " "))
+
+
+def _wildcards(text: str, extension: str) -> list[re.Match[str]]:
+    """The lines that find their files of this kind; each match's group 0 is the line up to the wildcard."""
+    return list(re.finditer(rf"^[^#\n]*\$[({{]wildcard\s+{SRCDIR}\*{re.escape(extension)}[)}}]", text, re.M))
+
+
 def finds(text: str, extension: str) -> bool:
     """The Makefile.am finds its files of this kind, $(wildcard $(srcdir)/*.cc), instead of listing them. Which of
-    them a $(filter-out ...) drops is not worked out."""
-    folder = r"(?:\$[({]srcdir[)}]/)?"
-    return re.search(rf"^[^#\n]*\$[({{]wildcard\s+{folder}\*{re.escape(extension)}[)}}]", text, re.M) is not None
+    them a $(filter-out ...) drops is worked out by is_built, for .cc."""
+    return bool(_wildcards(text, extension))
+
+
+def _matches(name: str, pattern: str) -> bool:
+    """A make pattern: a word with one % matches any text in its place; one without matches exactly."""
+    pattern = re.sub(rf"^{SRCDIR}", "", pattern)
+    head, percent, tail = pattern.partition("%")
+    return re.fullmatch(f"{re.escape(head)}.*{re.escape(tail)}", name) is not None if percent else name == pattern
+
+
+def _dropped(name: str, before_wildcard: str) -> bool:
+    """A $(filter-out PATTERNS,...) in front of the wildcard drops the name."""
+    return any(_matches(name, p) for m in FILTER_OUT.finditer(before_wildcard) for p in m["patterns"].split())
 
 
 def is_built(name: str, text: str) -> bool:
     """name (e.g. PHActsGSF.cc) appears in the Makefile.am as a whole file name, not inside a longer one, or the
-    Makefile.am takes every .cc of its folder."""
-    if finds(text, ".cc"):
+    Makefile.am takes every .cc of its folder (except those a $(filter-out ...) around the wildcard drops)."""
+    if any(not _dropped(name, m[0]) for m in _wildcards(text, ".cc")):
         return True
-    return re.search(rf"(?:^|[\s/=(]){re.escape(name)}(?=$|[\s\\)])", text, re.M) is not None
+    listed = FILTER_OUT.sub("", text)  # the names a filter-out drops are not names it lists
+    return re.search(rf"(?:^|[\s/=(]){re.escape(name)}(?=$|[\s\\)])", listed, re.M) is not None

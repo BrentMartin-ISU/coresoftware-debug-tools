@@ -87,6 +87,17 @@ def test_filter_out_drops_matching_files_of_a_wildcard():
     assert is_built("Old.cc", "S = $(filter-out Old.cc,$(wildcard *.cc))\nT = Old.cc\n")  # named elsewhere
 
 
+def test_filter_out_applies_only_to_the_wildcard_it_encloses():
+    both = "libx_la_SOURCES = $(wildcard *.cc) $(filter-out Old.cc,$(wildcard *.cc))\n"
+    assert is_built("Old.cc", both)  # the first wildcard is not filtered
+    closed = "libx_la_SOURCES = $(filter-out Old.cc,$(EXTRA)) $(wildcard *.cc)\n"
+    assert is_built("Old.cc", closed)  # that filter-out ends before the wildcard
+    nested = "S = $(filter-out A.cc,$(notdir ${filter-out B.cc,$(wildcard *.cc)}))\n"
+    assert not is_built("A.cc", nested) and not is_built("B.cc", nested) and is_built("C.cc", nested)
+    inner = "S = $(filter-out A.cc,$(wildcard *.cc) $(filter-out B.cc,$(wildcard *.cc)))\n"
+    assert not is_built("A.cc", inner) and is_built("B.cc", inner)
+
+
 def test_clean_joins_continuations_before_dropping_comments():
     from csdebug.makefile_am import clean
 

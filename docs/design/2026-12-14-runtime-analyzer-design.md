@@ -51,9 +51,9 @@ merged with the static sweep, with both run in parallel.
 
 ## Constraints
 
-- The stack's compiler (GCC 14) and the release: `SPHENIX_RELEASE` when set, otherwise the stack's newest `ana`
-  release (resolved from the `release/ana` link); set `SPHENIX_RELEASE` for repeatable comparisons. Via
-  `csdebug/settings.py`.
+- The stack's compiler (GCC 14) and the release: `SPHENIX_RELEASE` in `config.local.toml` (read by
+  `settings.load_config()`) when set, otherwise the stack's newest `ana` release (resolved from the `release/ana`
+  link). Set it there for repeatable comparisons; an environment variable of that name does not pin the release.
 - Python standard library only.
 - The fast suite (`-m "not stack"`, what CI runs) covers everything that doesn't need the cluster: the parsing,
   grouping, the setup check's messages and the chain files. It uses recorded report text.

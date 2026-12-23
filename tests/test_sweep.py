@@ -15,7 +15,7 @@ NULL = "clang-analyzer-core.NullDereference"
 @pytest.fixture(autouse=True)
 def no_stack(monkeypatch, tmp_path):
     # no stack on Windows, and nothing written under the real home folder (out_dir is under ~/.cache/csdebug)
-    monkeypatch.setattr(sweep, "_env", lambda: {"G4_MAIN": "/g4"})
+    monkeypatch.setattr(sweep, "_env", lambda release: {"G4_MAIN": "/g4"})
     monkeypatch.setattr(sweep.compile_commands, "out_dir", lambda repo: tmp_path / "out")
     monkeypatch.setattr(sweep.stack, "release", lambda: "test-release")  # not the local config
 
@@ -81,8 +81,8 @@ def test_accept_full_run_is_current():
 def test_save_load_round_trip(tmp_path):
     hits = count([w("K.cc", 1, "m"), w("K.cc", 2, "m"), w("K.h", 1, "n", "clang-analyzer-unix.Malloc")])
     path = tmp_path / "a" / "b" / "baseline.json"
-    save(path, hits)
-    assert load(path) == hits
+    save(path, hits, "ana.1")
+    assert load(path) == (hits, "ana.1")
     assert b"\r" not in path.read_bytes()
 
 
@@ -124,7 +124,7 @@ def test_only_the_extra_identical_hit_is_printed(tmp_path, monkeypatch, capsys):
     (tmp_path / "p" / "Makefile.am").write_text("x_SOURCES = K.cc\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     baseline = tmp_path / "b.json"
-    save(baseline, count([w("p/K.cc", 1, "m"), w("p/K.cc", 2, "m")]))
+    save(baseline, count([w("p/K.cc", 1, "m"), w("p/K.cc", 2, "m")]), "test-release")
     three = [w("p/K.cc", 1, "m"), w("p/K.cc", 5, "m"), w("p/K.cc", 9, "m")]
     monkeypatch.setattr(sweep, "analyze", lambda *a, **k: (three, {}, {}))
     assert sweep.main(["--baseline", str(baseline), "p/K.cc"]) == 0
@@ -298,7 +298,7 @@ def test_not_built_failure_does_not_block_accept(tmp_path, monkeypatch, capsys):
     error = Diagnostic("pkg/Dead.cc", 1, 1, "error", "boom", ())
     package(tmp_path, monkeypatch, MAKE, {"A.cc": [], "Dead.cc": [error]}, calls)
     baseline = tmp_path / "b.json"
-    save(baseline, count([w("pkg/A.cc", 1, "gone")]))
+    save(baseline, count([w("pkg/A.cc", 1, "gone")]), "test-release")
     assert sweep.main(["--package", "pkg", "--accept", "--baseline", str(baseline)]) == 0
     assert any(row.startswith("not checked: pkg/A.cc") for row in capsys.readouterr().out.splitlines())
 
@@ -334,7 +334,7 @@ def test_not_built_error_in_a_header_does_not_block_accept(tmp_path, monkeypatch
     baseline = tmp_path / "b.json"
     assert sweep.main(["--package", "pkg", "--baseline", str(baseline), "--accept"]) == 0
     assert [c["files"] for c in calls] == [["pkg/A.cc"], ["pkg/Dead.cc"]]
-    assert load(baseline) == count([w("pkg/A.cc", 1, "m")])
+    assert load(baseline) == (count([w("pkg/A.cc", 1, "m")]), "test-release")
 
 
 def test_unknown_flag_reported(tmp_path, monkeypatch, capsys):
@@ -428,7 +428,7 @@ def test_list_packages_after_a_run(tmp_path, monkeypatch, capsys):
     )
     monkeypatch.setattr(sweep.compile_commands, "out_dir", lambda repo: tmp_path / "out")
     baseline = sweep.baseline_path(tmp_path, "pkg")
-    save(baseline, count([w("pkg/A.cc", 9, "m")]))
+    save(baseline, count([w("pkg/A.cc", 9, "m")]), "test-release")
     assert sweep.main(["--package", "pkg"]) == 0
     capsys.readouterr()
     [row] = listing(tmp_path, monkeypatch, capsys)
@@ -506,3 +506,83 @@ def test_packages_under_a_hidden_ancestor(tmp_path):
         (checkout / package / "Makefile.am").write_text("")
         (checkout / package / "x.cc").write_text("")
     assert sweep.packages(checkout) == ["offline/packages/a"]
+
+
+def test_old_baseline_has_no_release(tmp_path):
+    path = tmp_path / "b.json"
+    path.write_text('{"version": 1, "hits": []}', encoding="utf-8")
+    assert load(path) == (Counter(), None)
+
+
+@pytest.mark.parametrize("release", ["5", '""', "null"])
+def test_bad_release_is_unreadable(tmp_path, release):
+    path = tmp_path / "bad-release.json"
+    path.write_text(f'{{"version": 1, "release": {release}, "hits": []}}', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="bad-release.json"):
+        load(path)
+
+
+def test_last_run_writes_the_given_release(tmp_path):
+    path = tmp_path / "last.json"
+    sweep._write_last_run(path, "pkg", "ana.7", [], [], set(), set(), 1.0, [], {})
+    assert json.loads(path.read_text(encoding="utf-8"))["release"] == "ana.7"
+
+
+def test_release_looked_up_once(tmp_path, monkeypatch):
+    calls: list = []
+    package(tmp_path, monkeypatch, MAKE, {"A.cc": []}, calls)
+    links = iter(["ana.1", "ana.2", "ana.3"])  # the stack's ana link moving during the run
+    monkeypatch.setattr(sweep.stack, "release", lambda: next(links))
+    monkeypatch.setattr(sweep, "_env", lambda release: {"release": release})
+    baseline = tmp_path / "b.json"
+    assert sweep.main(["--package", "pkg", "--accept", "--baseline", str(baseline)]) == 0
+    assert calls[0]["env"] == {"release": "ana.1"}
+    assert json.loads(last_run(baseline).read_text(encoding="utf-8"))["release"] == "ana.1"
+    assert load(baseline) == (Counter(), "ana.1")
+
+
+def mismatched(tmp_path, monkeypatch, calls: list):
+    package(tmp_path, monkeypatch, MAKE, {"A.cc": []}, calls)
+    baseline = tmp_path / "b.json"
+    save(baseline, count([w("pkg/A.cc", 1, "m")]), "ana.1")
+    return baseline
+
+
+MISMATCH = "was made with ana.1, this run uses test-release: new and fixed hits may come from the release change"
+
+
+def test_accept_refused_on_release_mismatch(tmp_path, monkeypatch, capsys):
+    calls: list = []
+    baseline = mismatched(tmp_path, monkeypatch, calls)
+    before = baseline.read_bytes()
+    assert sweep.main(["--package", "pkg", "--accept", "--baseline", str(baseline)]) == 2
+    err = capsys.readouterr().err
+    assert MISMATCH in err
+    assert (
+        'not accepting: the baseline was made with ana.1, this run uses test-release; pin SPHENIX_RELEASE = "ana.1"'
+        in err
+    )
+    assert "move the baseline aside to start one for test-release" in err
+    assert not calls and baseline.read_bytes() == before  # refused before the analysis
+
+
+def test_release_mismatch_warns_and_compares(tmp_path, monkeypatch, capsys):
+    calls: list = []
+    baseline = mismatched(tmp_path, monkeypatch, calls)
+    assert sweep.main(["--package", "pkg", "--baseline", str(baseline)]) == 0
+    out, err = capsys.readouterr()
+    assert f"sweep: baseline {baseline} {MISMATCH}" in err.splitlines()
+    assert out.startswith("fixed: pkg/A.cc") and calls
+
+
+def test_missing_release_warns_and_accept_writes_it(tmp_path, monkeypatch, capsys):
+    calls: list = []
+    package(tmp_path, monkeypatch, MAKE, {"A.cc": []}, calls)
+    baseline = tmp_path / "b.json"
+    baseline.write_text('{"version": 1, "hits": []}', encoding="utf-8")
+    assert sweep.main(["--package", "pkg", "--accept", "--baseline", str(baseline)]) == 0
+    note = f"sweep: baseline {baseline} records no release; this run uses test-release (--accept records it)"
+    assert capsys.readouterr().err.splitlines().count(note) == 1
+    assert load(baseline) == (Counter(), "test-release")
+    assert sweep.main(["--package", "pkg", "--baseline", str(baseline)]) == 0
+    assert "release" not in capsys.readouterr().err

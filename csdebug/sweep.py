@@ -14,7 +14,9 @@ moved is not new. It prints:
 Every full run (no files named) also writes <baseline>.last.json beside the baseline: each hit as a static
 finding (csdebug/finding.py, its paths as the evidence) beside the run's own fields.
 --accept stores this run's hits as the baseline; it refuses when a file failed to compile. The baseline is never
-changed otherwise. Exit 0 when the sweep ran (whatever it found), 2 when it could not.
+changed otherwise. It records the release it was made with: a run with another release warns, and --accept is then
+refused before the analysis (a baseline that records none is accepted into, and gets one). Exit 0 when the sweep ran
+(whatever it found), 2 when it could not.
 """
 
 import argparse
@@ -79,7 +81,12 @@ def accept(baseline: Counter[Key], current: Counter[Key], checked: set[str] | No
     return kept + _only(current, checked)
 
 
-def load(path: Path) -> Counter[Key] | None:
+class Baseline(NamedTuple):
+    hits: Counter[Key]
+    release: str | None  # None: made before baselines recorded it
+
+
+def load(path: Path) -> Baseline | None:
     """None when there is no baseline yet. A file that exists but can't be read is an error, never "no baseline":
     that would report every hit as new, and the next --accept would overwrite the triage."""
     if not path.exists():
@@ -88,6 +95,9 @@ def load(path: Path) -> Counter[Key] | None:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("hits"), list):
             raise ValueError("not a version 1 baseline")
+        release = data.get("release")
+        if "release" in data and not (isinstance(release, str) and release):
+            raise ValueError(f"bad release {release!r}")
         hits: Counter[Key] = Counter()
         for h in data["hits"]:
             fields = (h["file"], h["check"], h["message"])
@@ -98,7 +108,7 @@ def load(path: Path) -> Counter[Key] | None:
             hits[fields] += h["count"]
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise RuntimeError(f"baseline {path} is unreadable ({e}); fix or delete it") from None
-    return hits
+    return Baseline(hits, release)
 
 
 def _write(path: Path, data: dict) -> None:
@@ -110,9 +120,9 @@ def _write(path: Path, data: dict) -> None:
         raise RuntimeError(f"cannot write {path}: {e.strerror or e}") from None
 
 
-def save(path: Path, hits: Counter[Key]) -> None:
+def save(path: Path, hits: Counter[Key], release: str) -> None:
     rows = [{"file": f, "check": c, "message": m, "count": n} for (f, c, m), n in sorted(hits.items())]
-    _write(path, {"version": 1, "hits": rows})
+    _write(path, {"version": 1, "release": release, "hits": rows})
 
 
 def summary(d: Diff, accepted: int, failed: int, seconds: float) -> str:
@@ -139,6 +149,7 @@ def last_run(path: Path) -> Path:
 def _write_last_run(
     path: Path,
     package: str,
+    release: str,
     files: list[str],
     not_built: list[str],
     failed: set[str],
@@ -163,7 +174,7 @@ def _write_last_run(
         "not_built": not_built,
         "failed": sorted(failed),
         "failed_built": sorted(failed_built),  # errors from the built files' run: these stop the done-check
-        "release": stack.release(),
+        "release": release,
         "seconds": round(seconds, 1),
         "findings": data["findings"],
     }
@@ -184,8 +195,31 @@ def _relative(repo: Path, name: str) -> str:
     return path.relative_to(repo.resolve()).as_posix()
 
 
-def _env() -> dict[str, str]:
-    return stack.stack_env(stack.release())
+def _env(release: str) -> dict[str, str]:
+    return stack.stack_env(release)
+
+
+def _check_release(path: Path, baseline: Baseline | None, release: str, accepting: bool) -> None:
+    """Warns when the baseline's release is unknown or another; refuses to accept over another."""
+    if baseline is None:
+        return
+    old = baseline.release
+    if old is None:
+        print(
+            f"sweep: baseline {path} records no release; this run uses {release} (--accept records it)", file=sys.stderr
+        )
+    elif old != release:
+        print(
+            f"sweep: baseline {path} was made with {old}, this run uses {release}: "
+            "new and fixed hits may come from the release change",
+            file=sys.stderr,
+        )
+        if accepting:
+            raise RuntimeError(
+                f"not accepting: the baseline was made with {old}, this run uses {release}; "
+                f'pin SPHENIX_RELEASE = "{old}" in config.local.toml to compare, '
+                f"or move the baseline aside to start one for {release}"
+            )
 
 
 def baseline_path(repo: Path, package: str) -> Path:
@@ -254,7 +288,8 @@ def status(repo: Path, package: str) -> str:
         return f"{package}  last run unreadable ({path})"
     try:
         hits = Counter({k[1:]: n for k, n in found.items()})  # the baseline's keys: (file, checks, message)
-        new = sum((hits - (load(baseline_path(repo, package)) or Counter())).values())
+        baseline = load(baseline_path(repo, package))
+        new = sum((hits - (baseline.hits if baseline else Counter())).values())
     except RuntimeError:
         new = "?"  # the baseline is unreadable; the sweep itself names it
     line = (
@@ -299,9 +334,11 @@ def run(argv: list[str]) -> int:
     path = args.baseline or baseline_path(repo, pkg)
     makefile = makefile_am.clean((repo / pkg / "Makefile.am").read_text(encoding="utf-8", errors="replace"))
     not_built = [f for f in files if not makefile_am.is_built(f.rsplit("/", 1)[-1], makefile)]
-    env = _env()
-    flags, unknown = makefile_am.cppflags(makefile, env)
     baseline = load(path)  # before the slow part: a corrupt baseline stops the run at once
+    release = stack.release()  # once: the stack's ana link can move during a run
+    _check_release(path, baseline, release, args.accept)
+    env = _env(release)
+    flags, unknown = makefile_am.cppflags(makefile, env)
 
     start = time.monotonic()
 
@@ -320,7 +357,8 @@ def run(argv: list[str]) -> int:
     failed = {d.path for d in diagnostics if d.level == "error"}
     failed_built = {d.path for d in built if d.level == "error"}
     current = count(diagnostics)
-    d = diff(baseline or Counter(), current, checked, failed)
+    old = baseline.hits if baseline else Counter()
+    d = diff(old, current, checked, failed)
 
     # which of N identical hits is the new one is unknowable; print the last d.new[k] of them, in line order
     left, shown = Counter(d.new), []
@@ -346,18 +384,20 @@ def run(argv: list[str]) -> int:
         print("sweep: subset run, header hits not compared", file=sys.stderr)
     if baseline is None:
         print("sweep: no baseline yet, every hit is new (run with --accept to keep them)", file=sys.stderr)
-    kept = sum(_only(baseline or Counter(), checked).values()) - sum(d.fixed.values()) - sum(d.unchecked.values())
+    kept = sum(_only(old, checked).values()) - sum(d.fixed.values()) - sum(d.unchecked.values())
     print(summary(d, kept, len(failed), seconds), file=sys.stderr)
     if checked is None:  # a full run only: the write-up reads this file, a few files must not replace it
-        _write_last_run(last_run(path), pkg, files, not_built, failed, failed_built, seconds, diagnostics, paths)
+        _write_last_run(
+            last_run(path), pkg, release, files, not_built, failed, failed_built, seconds, diagnostics, paths
+        )
 
     if args.accept:
         if failed_built:
             raise RuntimeError(
                 f"not accepting: {', '.join(sorted(failed_built))} failed to compile, their hits are unknown"
             )
-        hits = accept(baseline or Counter(), current, checked)
-        save(path, hits)
+        hits = accept(old, current, checked)
+        save(path, hits, release)
         print(f"sweep: accepted {sum(hits.values())} hits into {path}", file=sys.stderr)
     return 0
 

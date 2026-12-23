@@ -90,8 +90,14 @@ def clean(text: str) -> str:
 
 
 def _wildcards(text: str, extension: str) -> list[re.Match[str]]:
-    """The lines that find their files of this kind; each match's group 0 is the line up to the wildcard."""
-    return list(re.finditer(rf"^[^#\n]*\$[({{]wildcard\s+{SRCDIR}\*{re.escape(extension)}[)}}]", text, re.M))
+    """Every $(wildcard *<extension>) that finds files of this kind, except one after a # on its line."""
+    found = re.finditer(rf"\$[({{]wildcard\s+{SRCDIR}\*{re.escape(extension)}[)}}]", text)
+    return [m for m in found if "#" not in _before(text, m)]
+
+
+def _before(text: str, wildcard: re.Match[str]) -> str:
+    """The wildcard's line up to the wildcard."""
+    return text[text.rfind("\n", 0, wildcard.start()) + 1 : wildcard.start()]
 
 
 def finds(text: str, extension: str) -> bool:
@@ -107,15 +113,27 @@ def _matches(name: str, pattern: str) -> bool:
     return re.fullmatch(f"{re.escape(head)}.*{re.escape(tail)}", name) is not None if percent else name == pattern
 
 
-def _dropped(name: str, before_wildcard: str) -> bool:
-    """A $(filter-out PATTERNS,...) in front of the wildcard drops the name."""
-    return any(_matches(name, p) for m in FILTER_OUT.finditer(before_wildcard) for p in m["patterns"].split())
+def _dropped(name: str, before: str) -> bool:
+    """A $(filter-out PATTERNS,...) whose text argument holds the wildcard drops the name. before: the wildcard's line
+    up to it; walking back, each bracket still unclosed there belongs to a call around the wildcard."""
+    closed = 0
+    for i in range(len(before) - 1, -1, -1):
+        if before[i] in ")}":
+            closed += 1
+        elif before[i] in "({":
+            if closed:
+                closed -= 1
+            elif i and (m := FILTER_OUT.match(before, i - 1)):  # no match before the comma: not in the text argument
+                if any(_matches(name, p) for p in m["patterns"].split()):
+                    return True
+    return False
 
 
 def is_built(name: str, text: str) -> bool:
     """name (e.g. PHActsGSF.cc) appears in the Makefile.am as a whole file name, not inside a longer one, or the
-    Makefile.am takes every .cc of its folder (except those a $(filter-out ...) around the wildcard drops)."""
-    if any(not _dropped(name, m[0]) for m in _wildcards(text, ".cc")):
+    Makefile.am takes every .cc of its folder: one $(wildcard *.cc) is enough whose enclosing $(filter-out ...)
+    calls don't drop it."""
+    if any(not _dropped(name, _before(text, m)) for m in _wildcards(text, ".cc")):
         return True
     listed = FILTER_OUT.sub("", text)  # the names a filter-out drops are not names it lists
     return re.search(rf"(?:^|[\s/=(]){re.escape(name)}(?=$|[\s\\)])", listed, re.M) is not None

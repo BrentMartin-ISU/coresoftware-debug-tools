@@ -16,7 +16,7 @@ import stat
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -74,11 +74,33 @@ def in_order(graph: dict[str, set[str]]) -> list[str]:
         raise ValueError("packages link each other in a loop: " + " -> ".join(e.args[1])) from None
 
 
-def out_of_date(package: str, state: dict[str, Entry], prints: dict[str, Prints], links: dict[str, bool]) -> bool:
+def saved_state(folder: Path) -> dict:
+    """state.json as it is, {} without one. No lock: it is replaced in one step."""
+    path = folder / "state.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def read_state(folder: Path, release: str) -> dict[str, Entry] | None:
+    """What is built for this release; None when nothing of it can be used."""
+    saved = saved_state(folder)
+    if saved.get("release") != release or not (folder / "install").is_dir():
+        return None
+    return {name: Entry(**one | {"prints": Prints(*one["prints"])}) for name, one in saved["packages"].items()}
+
+
+def out_of_date(
+    package: str,
+    state: dict[str, Entry],
+    prints: dict[str, Prints],
+    links: dict[str, bool],
+    retry: Collection[str] = (),
+) -> bool:
+    """retry: packages to build again if they failed, though nothing changed."""
     entry = state.get(package)
     return (
         entry is None
         or entry.state == "unfinished"
+        or (entry.state == "failed" and package in retry)
         or entry.prints.sources != prints[package].sources
         or entry.links != links
     )
@@ -89,13 +111,17 @@ def _built(state: dict[str, Entry], package: str) -> bool:
 
 
 def planned(
-    order: list[str], graph: dict[str, set[str]], state: dict[str, Entry], prints: dict[str, Prints]
+    order: list[str],
+    graph: dict[str, set[str]],
+    state: dict[str, Entry],
+    prints: dict[str, Prints],
+    retry: Collection[str] = (),
 ) -> list[str]:
     """What will be built, taking each planned package to build."""
     todo: dict[str, None] = {}
     for package in order:
         links = {other: other in todo or _built(state, other) for other in graph[package]}
-        if out_of_date(package, state, prints, links):
+        if out_of_date(package, state, prints, links, retry):
             todo[package] = None
     return list(todo)
 
@@ -285,12 +311,9 @@ class _Cache:
         self.folder, self.release, self.check = folder, release, check
         self.install = folder / "install"
         self.path = folder / "state.json"
-        self.state: dict[str, Entry] = {}
-        saved = json.loads(self.path.read_text(encoding="utf-8")) if self.path.is_file() else {}
-        if saved.get("release") == release and self.install.is_dir():
-            for name, one in saved["packages"].items():
-                self.state[name] = Entry(**one | {"prints": Prints(*one["prints"])})
-        else:
+        saved = read_state(folder, release)
+        self.state: dict[str, Entry] = saved or {}
+        if saved is None:
             check()
             if self.install.exists():
                 shutil.rmtree(self.install)
@@ -359,6 +382,7 @@ def _build(
     order: list[str],
     todo: list[str],
     prints: dict[str, Prints],
+    retry: list[str],
 ) -> None:
     """Build what is out of date, each package once all it links are finished, the longest remaining chain first."""
     chain: dict[str, float] = {}
@@ -388,7 +412,7 @@ def _build(
                 package = max(ready, key=chain.__getitem__)
                 waiting.remove(package)
                 links = {other: _built(cache.state, other) for other in graph[package]}
-                if not out_of_date(package, cache.state, prints, links):
+                if not out_of_date(package, cache.state, prints, links, retry):
                     finished.add(package)
                     continue
                 if package not in todo:  # something it links failed: its files stay until it is placed
@@ -458,13 +482,14 @@ def _build_all(rundir: Path, check: Callable[[], None]) -> None:
     prints = source.fingerprints(checkout, files, found, run["release"])
     env = stack.stack_env(run["release"])
     cache = _Cache(folder, run["release"], check)
-    todo = planned(order, graph, cache.state, prints)
+    retry = run["retry"]
+    todo = planned(order, graph, cache.state, prints, retry)
     check()
     shutil.rmtree(folder / "stage", ignore_errors=True)
     (folder / "stage").mkdir(parents=True)
     build.build_assert_handler(folder, env)  # before the packages: they all link it
     cache.prepare(checkout, todo, packages, prints)
-    _build(cache, checkout, env, graph, order, todo, prints)
+    _build(cache, checkout, env, graph, order, todo, prints, retry)
     check()
     build.build_canary(folder, env)
     build.build_watcher(folder, env)

@@ -46,6 +46,7 @@ class Project:
         for package in packages:
             self.frozen |= package
         self.built: list[str] = []
+        self.retry: list[str] = []
         self.failing: set[str] = set()
         self.during = lambda package: None
         self.runs = 0
@@ -54,7 +55,7 @@ class Project:
         self.runs += 1
         rundir = self.f / "runs" / f"r{self.runs}"
         _write(rundir / "source", self.frozen)
-        run = {"release": "ana.1", "commit": "abc", "dirty": False}
+        run = {"release": "ana.1", "commit": "abc", "dirty": False, "retry": self.retry}
         (rundir / "run.json").write_text(json.dumps(run))
         return rundir
 
@@ -459,3 +460,24 @@ def test_old_holder_after_a_take_over(tmp_path):
         with pytest.raises(RuntimeError, match="lock"):
             check()
     assert path.read_text() == "elsewhere 1 - newtoken\n"
+
+
+def test_retry_builds_a_failed_package_again(make):
+    p = make(*_chain())
+    p.failing = {"base"}
+    p.run()
+    p.failing = set()
+    p.run()
+    assert p.built == []
+    p.retry = ["base", "far"]  # far was built: nothing to retry
+    p.run()
+    assert p.built == ["base", "user"] and p.state()["base"]["state"] == "built"
+
+
+def test_read_state(make):
+    p = make(_package("base"))
+    assert cache.read_state(p.cache, "ana.1") is None
+    p.run()
+    assert cache.read_state(p.cache, "ana.1")["base"].state == "built"
+    assert cache.read_state(p.cache, "ana.2") is None
+    assert cache.saved_state(p.cache)["release"] == "ana.1"

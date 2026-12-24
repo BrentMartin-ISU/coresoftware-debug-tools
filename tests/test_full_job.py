@@ -294,7 +294,13 @@ def test_job_reads_the_spec(tmp_path, monkeypatch):
     path = tmp_path / "spec.json"
     path.write_text(json.dumps(asdict(spec)))
     seen = []
-    monkeypatch.setattr(job, "run_job", lambda got: seen.append(got) or 0)
+
+    def fake(got):
+        seen.append(got)
+        (Path(got.out) / "result.json").write_text("{}")
+        return 0
+
+    monkeypatch.setattr(job, "run_job", fake)
     assert full.main(["job", str(path)]) == 0
     assert seen == [spec]
 
@@ -304,6 +310,59 @@ def test_unreadable_spec_is_one_line(tmp_path, capsys, text):
     path = tmp_path / "spec.json"
     if text is not None:
         path.write_text(text)
-    assert full.main(["job", str(path)]) == 2
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(asdict(_spec(tmp_path))))
+    assert full.main(["job", str(good), str(path)]) == 2
+    assert not (tmp_path / "out").exists()  # nothing ran
     err = capsys.readouterr().err
     assert err.count("\n") == 1 and "Traceback" not in err
+
+
+def _many(tmp_path, monkeypatch, **seconds):
+    """Specs by name, their paths, and a run_job that records and writes a result."""
+    one = _spec(tmp_path)
+    specs = {n: replace(one, name=n, out=str(tmp_path / "results" / n), seconds=s) for n, s in seconds.items()}
+    paths = []
+    for name, spec in specs.items():
+        paths.append(tmp_path / f"{name}.json")
+        paths[-1].write_text(json.dumps(asdict(spec)))
+    ran = []
+
+    def fake(spec):
+        assert (Path(spec.out) / "started").is_file()
+        ran.append(spec.name)
+        if spec.name.startswith("bad"):
+            raise RuntimeError("boom")
+        (Path(spec.out) / "result.json").write_text("{}")
+        return 0
+
+    monkeypatch.setattr(job, "run_job", fake)
+    return specs, paths, ran
+
+
+def test_run_jobs(tmp_path, monkeypatch):
+    specs, paths, ran = _many(tmp_path, monkeypatch, done=10, again=10, bad=10, last=10)
+    for name, left in (("done", "result.json"), ("again", "started")):
+        out = Path(specs[name].out)
+        out.mkdir(parents=True)
+        (out / left).write_text("{}")
+    assert job.run_jobs(paths) == 1
+    assert ran == ["bad", "last", "again"]
+
+
+def test_run_jobs_budget(tmp_path, monkeypatch):
+    _, paths, ran = _many(tmp_path, monkeypatch, first=500, long=101, short=50)
+    assert job.run_jobs(paths, budget=100) == 1
+    assert ran == ["first", "short"]
+    assert job.run_jobs(paths, budget=100) == 0  # the retry: the one left starts, however long
+    assert ran == ["first", "short", "long"]
+
+
+def test_run_job_keeps_the_started_mark(tmp_path, monkeypatch):
+    spec = _spec(tmp_path)
+    _stack(monkeypatch, tmp_path)
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "started").write_text("")
+    monkeypatch.setattr(job, "guarded", lambda *args: job.Ended(1, "", 1))
+    job.run_job(spec)
+    assert (tmp_path / "out" / "started").is_file()

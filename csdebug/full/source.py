@@ -46,9 +46,16 @@ def _git(checkout: Path, *args: str) -> str:
     return os.fsdecode(done.stdout)
 
 
+def listed(checkout: Path) -> list[str]:
+    """What the checkout holds now: tracked and new files, not ignored ones."""
+    names = _git(checkout, "ls-files", "-co", "--exclude-standard", "-z").split("\0")
+    # an unmerged file is listed once per stage, a deleted one until the deletion is staged
+    return [n for n in dict.fromkeys(filter(None, names)) if (checkout / n).is_symlink() or (checkout / n).is_file()]
+
+
 def freeze(checkout: Path, dest: Path) -> dict:
-    """Copy what the checkout holds now (tracked and new files, not ignored ones) into dest, which must not exist."""
-    listed = _git(checkout, "ls-files", "-co", "--exclude-standard", "-z").split("\0")
+    """Copy what the checkout holds now into dest, which must not exist."""
+    names = listed(checkout)
     commit = _git(checkout, "rev-parse", "HEAD").strip()
     dirty = bool(_git(checkout, "status", "--porcelain"))
     dest.mkdir(parents=True)
@@ -61,7 +68,6 @@ def freeze(checkout: Path, dest: Path) -> dict:
             shutil.copy2(path, dest / name, follow_symlinks=False)
             copied.add(name)
 
-    names = list(dict.fromkeys(filter(None, listed)))  # an unmerged file is listed once per stage
     _each(copy, names)
     return {"commit": commit, "dirty": dirty, "files": [name for name in names if name in copied]}
 

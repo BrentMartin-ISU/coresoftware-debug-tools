@@ -233,3 +233,33 @@ def run_job(spec: JobSpec) -> int:
         print(f"full job: cannot write the result of {spec.name}: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int:
+    """The specs' macros one after another; 0 when every one has a result.json, 2 when a spec can't be read.
+
+    A spec with a result is left alone, and one an earlier try started goes last: it may be what killed the job. A
+    macro starts only when its time limit still fits the budget; the first one always starts.
+    """
+    specs = []
+    for path in paths:
+        try:
+            specs.append(JobSpec(**json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError, TypeError) as e:
+            print(f"full job: cannot read the spec {path}: {e}", file=sys.stderr)
+            return 2
+    started = time.monotonic()
+    waiting = [spec for spec in specs if not (Path(spec.out) / "result.json").exists()]
+    waiting.sort(key=lambda spec: (Path(spec.out) / "started").exists())
+    first = True
+    for spec in waiting:
+        if not first and spec.seconds > budget - (time.monotonic() - started):
+            continue
+        first = False
+        try:
+            Path(spec.out).mkdir(parents=True, exist_ok=True)
+            (Path(spec.out) / "started").touch()
+            run_job(spec)
+        except Exception as e:  # the next one still runs
+            print(f"full job: {spec.name}: {type(e).__name__}: {e}", file=sys.stderr)
+    return 0 if all((Path(spec.out) / "result.json").exists() for spec in specs) else 1

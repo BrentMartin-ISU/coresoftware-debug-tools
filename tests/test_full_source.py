@@ -79,6 +79,14 @@ def test_freeze(repo, tmp_path):
     assert os.readlink(frozen / "far/link.h") == "../base/Base.h"
 
 
+def test_listed_is_what_freeze_copies(repo, tmp_path):
+    _write(repo, {"base/New.h": "int new_;\n", "base/x.o": "ignored"})
+    (repo / "far/Far.cc").unlink()
+    got = source.listed(repo)
+    assert "base/New.h" in got and "base/x.o" not in got and "far/Far.cc" not in got
+    assert got == source.freeze(repo, tmp_path / "frozen")["files"]
+
+
 def test_freeze_clean_checkout(repo, tmp_path):
     assert source.freeze(repo, tmp_path / "frozen")["dirty"] is False
 

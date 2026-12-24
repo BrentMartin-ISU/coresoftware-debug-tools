@@ -227,3 +227,16 @@ def test_module_classes(tmp_path):
     assert "TrkrDefs" not in found
     assert "Helper" not in found
     assert "KFParticle_sPHENIX" not in found
+
+
+def test_reached_headers(tmp_path):
+    _package(
+        tmp_path,
+        "offline/packages/base",
+        "pkgincludedir = $(includedir)/base\npkginclude_HEADERS = A.h B.h C.h Gone.h\n",
+        {"A.h": '#include "B.h"\n', "B.h": "", "C.h": ""},
+    )
+    _package(tmp_path, "offline/packages/user", "", {"U.cc": "#include <base/A.h>\n#include <base/Gone.h>\n"})
+    owned = layout.installed_headers(tmp_path, "offline/packages/base")
+    found = layout.reached_headers(tmp_path, "offline/packages/user", owned)
+    assert found == {name: owned[name] for name in ("base/A.h", "base/B.h")}

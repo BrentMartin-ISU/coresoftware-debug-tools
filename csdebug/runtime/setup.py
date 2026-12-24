@@ -81,6 +81,16 @@ def setup_problems(
     return problems
 
 
+def package_path(checkout: Path, given: str) -> str:
+    """A package named by --package or a chain file, as the checkout-relative POSIX path
+    ("pkg/", "./pkg" and an absolute path all become "pkg"); a ValueError when it is not inside the checkout."""
+    top = checkout.resolve()
+    path = (top / given).resolve()
+    if path == top or not path.is_relative_to(top):
+        raise ValueError(f"package {given} is not inside the checkout {top}")
+    return path.relative_to(top).as_posix()
+
+
 def load_chain(name: str, checkout: Path, root: Path = CHAINS) -> Chain:
     """chains/<name>/chain.toml, checked against the checkout; ValueError naming the problem."""
     path = root / name / "chain.toml"
@@ -94,7 +104,10 @@ def load_chain(name: str, checkout: Path, root: Path = CHAINS) -> Chain:
     for key in ("macro", "source", "packages"):
         if key not in data:
             raise ValueError(f"{path}: no {key}")
-    packages = [str(p) for p in data["packages"]]
+    try:
+        packages = [package_path(checkout, str(p)) for p in data["packages"]]
+    except ValueError as e:
+        raise ValueError(f"{path}: {e}") from None
     seen = set()
     for package in packages:
         if package in seen:

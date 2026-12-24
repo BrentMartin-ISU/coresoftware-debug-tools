@@ -10,9 +10,10 @@ MACRO ARGS become the macro's arguments, joined with commas: `-- 100` runs Fun4A
 C++ quotes: `-- 100 '"my.list"'`.
 
 Prints the run folder, grouped runtime findings (by package/module), quieted noise counts, each package's status, and
-the MIXED/canary/exit reason. Exit 0: the run finished, the canary reported and every package was proven checked;
-1: it ran but something above failed or was not proven (a release copy, a library not loaded, an unknown status, the
-findings file could not be written); 2: it could not run.
+the MIXED/canary/exit reason. Exit 0: the run finished, the canary reported and every package's checked
+build was the one loaded. It does not mean every package's code ran: one "loaded but never ran", or headers only, gives
+0 too, so read the statuses. 1: it ran but something above failed or was not proven (a release copy, a library not
+loaded, an unknown status, the findings file could not be written); 2: it could not run.
 """
 
 import argparse
@@ -59,16 +60,6 @@ def bounded(command: list[str], cwd: Path, env: Mapping[str, str], log: Path, ti
             os.killpg(p.pid, signal.SIGKILL)
             p.wait()
             raise
-
-
-def package_path(checkout: Path, given: str) -> str:
-    """A --package as the checkout-relative POSIX path ("pkg/", "./pkg" and an absolute path all become "pkg"); a
-    ValueError when it is not inside the checkout."""
-    top = checkout.resolve()
-    path = (top / given).resolve()
-    if path == top or not path.is_relative_to(top):
-        raise ValueError(f"--package {given} is not inside the checkout {top}")
-    return path.relative_to(top).as_posix()
 
 
 def refuse_whitespace(checkout: Path) -> None:
@@ -189,7 +180,8 @@ def statuses(
 
 
 def exit_code(package_statuses: dict[str, str], canary_ok: bool, returncode: int) -> int:
-    """0 only when the canary reported, the macro ended well and every status proves its package checked."""
+    """0 only when the canary reported, the macro ended well and every package's checked build was loaded (or it only
+    has headers); a package that never ran is 0 too, its status says so."""
     proven = {"checked", "checked (ran: unknown)", "loaded but never ran"}
     unproven = any(s not in proven and not s.startswith("headers only") for s in package_statuses.values())
     return 1 if unproven or not canary_ok or returncode != 0 else 0
@@ -317,7 +309,7 @@ def main(argv: list[str]) -> int:
             release = stack.release()
             env = stack.stack_env(release)
             chain = setup.load_chain(args.chain, checkout)
-            extra = [package_path(checkout, p) for p in args.package]
+            extra = [setup.package_path(checkout, p) for p in args.package]
             packages = list(chain.packages) + [p for p in dict.fromkeys(extra) if p not in chain.packages]
             for package in extra:
                 if not (checkout / package / "Makefile.am").is_file():

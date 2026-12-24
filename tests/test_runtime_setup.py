@@ -104,6 +104,23 @@ def test_chain_package_not_in_checkout(tmp_path):
         setup.load_chain("x", _checkout(tmp_path, []), root=root)
 
 
+def test_chain_package_outside_the_checkout(tmp_path):
+    other = tmp_path / "other"  # a real package, but beside the checkout
+    other.mkdir()
+    (other / "Makefile.am").write_text("")
+    checkout = _checkout(tmp_path / "co", ["offline/packages/a"])
+    for package in ("../../other", str(other), "."):
+        root = _chain(tmp_path / str(len(package)), [package])
+        with pytest.raises(ValueError, match=r"chain\.toml: .* is not inside the checkout"):
+            setup.load_chain("x", checkout, root=root)
+
+
+def test_chain_package_written_two_ways_is_a_duplicate(tmp_path):
+    root = _chain(tmp_path, ["offline/packages/a", "./offline/packages/a/"])
+    with pytest.raises(ValueError, match="offline/packages/a is listed twice"):
+        setup.load_chain("x", _checkout(tmp_path, ["offline/packages/a"]), root=root)
+
+
 def test_unknown_chain_names_the_folder(tmp_path):
     with pytest.raises(ValueError, match="nochain"):
         setup.load_chain("nochain", _checkout(tmp_path, []), root=tmp_path / "chains")

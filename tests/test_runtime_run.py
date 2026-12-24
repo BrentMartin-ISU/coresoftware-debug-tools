@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from csdebug.runtime import report, run
+from csdebug.runtime import report, run, setup
 
 INSTALL = Path("/cache/co-1234/runtime/ubsan/install")
 RELEASE_LIB = "/cvmfs/sphenix.sdcc.bnl.gov/alma9.2-gcc-14.2.0/release/release_ana/ana.590/lib"
@@ -475,13 +475,13 @@ def test_a_macro_timeout_is_a_stop_with_the_old_message(tmp_path, monkeypatch, c
     ],
 )
 def test_package_path_is_checkout_relative(tmp_path, given, want):
-    assert run.package_path(tmp_path, given.format(root=tmp_path.resolve())) == want
+    assert setup.package_path(tmp_path, given.format(root=tmp_path.resolve())) == want
 
 
 @pytest.mark.parametrize("given", ["../outside", "/elsewhere/pkg", "offline/../..", "."])
 def test_package_path_refuses_what_is_not_inside(tmp_path, given):
     with pytest.raises(ValueError, match="not inside"):
-        run.package_path(tmp_path, given)
+        setup.package_path(tmp_path, given)
 
 
 def test_whitespace_in_the_checkout_path_is_refused(tmp_path, monkeypatch, capsys):

@@ -120,6 +120,38 @@ Builds and runs go into the clone's `out/` folder: clone where there is space, n
      failed, crashed or timed out, or `findings.json` could not be written. The findings so far are still printed.
    - 2: the run could not start (setup, build or chain file). The line says why.
 
+## Full run (cluster)
+
+`csdebug full run` builds all of coresoftware with the runtime checks once, keeps that build up to date, runs unedited
+macros from [sPHENIX-Collaboration/macros](https://github.com/sPHENIX-Collaboration/macros) in a few condor jobs and
+merges everything into one report. It needs the node set up as above, and runs from your coresoftware checkout. The
+macros it knows are listed in [chains/full/macros.toml](chains/full/macros.toml). Everything it writes is in the
+clone's `out/<checkout>-<hash>/full/`.
+
+```bash
+csdebug full run --dry-run        # what would be built and run, the condor jobs and the expected time; starts nothing
+csdebug full run                  # the whole set
+csdebug full run --changed        # only what packages changed since the last full run ask for
+csdebug full run --macro M        # just this macro (repeatable); --package P: what asks for that package
+csdebug full run --here --macro M # on this node, nothing on condor (refused when it should take over an hour)
+csdebug full report [RUN]         # the report of the newest run, or of a run id or run folder
+```
+
+`--changed` and `--package` need one full run first.
+
+The report is `runs/<time>/report.md` (to read) and `findings.json` (for tools): findings, new ones first, then what
+each macro did and what each package's run showed. A run writes it itself when it ends. `csdebug full report` before
+then says how many macros are still to come. `--final` says the run is over, so a macro without a result is `lost`.
+"New" means: without a verdict, and not in the report of the last full run.
+
+`csdebug full report RUN --stub` adds an empty entry to `audit/` for every finding without one; write the verdicts
+there (see [audit/README.md](audit/README.md)). A finding outside every package is listed, not written.
+
+The report names build snapshots that nothing uses any more. It never deletes them.
+
+No finding does not mean no bug: the checks cannot see logic bugs, use after free, leaks, uninitialised reads, or
+writes past the end of heap arrays.
+
 ## Tests
 
 ```bash

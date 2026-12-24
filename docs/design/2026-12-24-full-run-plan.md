@@ -366,7 +366,7 @@ def build_all(rundir: Path) -> int
     `lock.<token>.taken` (`O_EXCL`) checks that the lock is still the dead one, then replaces it. `check()` raises once the lock is lost.
   - Another release than `state.json`'s: remove `install/`, start from an empty state.
 - [x] **Step 4: Run; expect** PASS. Stage.
-- [ ] **Step 5 (cluster, condor; tell Brent):** the first full build, about 1 h 40 min. Check: two packages failing at most (`g4jets` expected);
+- [x] **Step 5 (cluster, condor; tell Brent):** the first full build, about 1 h 40 min. Check: two packages failing at most (`g4jets` expected);
   a second build job builds nothing; touching one `.cc` builds one package. Record time and peak memory in `.superpowers/`.
 
 ### Task 6: The macro table
@@ -512,7 +512,7 @@ def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when ev
   clone's Python. Tests of a DAG use `NOOP` nodes only: no one-second jobs on condor.
 - [x] **Step 6: `--here`** (asked for by Brent): build, then `run_jobs`, on the node at low priority, nothing on condor. Works with
   the other options. Refused, exit 2, when the expected time is over an hour (a package's or macro's last time, else 120 s and
-  900 s), or when another build holds the cache. Until Task 9 it stops after the macros.
+  900 s), or when another build holds the cache. It ends with the report (Task 9).
 
 ### Task 9: The report
 
@@ -524,7 +524,7 @@ def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when ev
   `audit.match(entries, hits, source="runtime")`, each finding counted once: how often it fires varies with the input.
 - Produces: `merge(rundir: Path) -> Merged`; `markdown(merged: Merged) -> str`; `write_report(rundir: Path) -> int`.
 
-- [ ] **Step 1: Write the failing tests** (hand-written result files)
+- [x] **Step 1: Write the failing tests** (hand-written result files)
   - `test_same_finding_in_two_macros_is_one`: with both macros and their counts, and every line either macro saw it at; order: new first, then by package.
   - `test_first_line`: `ran 2 of 5 macros, 3 of 7 packages; 4 findings without a verdict, 1 of them new`. A finding with a `real`,
     `false-alarm` or `unsure` verdict in `audit/` isn't counted; a draft still is.
@@ -540,7 +540,11 @@ def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when ev
     finding without an entry, and a second time adds nothing; a finding outside every package is listed, not written.
   - `test_old_snapshots`: the report ends by naming the snapshots no kept run uses; nothing is deleted.
   - `test_last_full`: only a run with `whole` moves `last-full`; every report updates `history.json` for its macros and keeps the others.
-- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement.** `report` exits 0 when the report was written. **Step 4: Run; expect** PASS. Stage.
+- [x] **Step 2: Run; expect** FAIL. **Step 3: Implement.** `report` exits 0 when the report was written. **Step 4: Run; expect** PASS. Stage.
+  Settled while building: `--final`, a file `ended` in the run folder, or a result for every macro makes a report final; the DAG passes
+  `--final` and the run folder's path. "New" is measured against the last full run, which `findings.json` records as `since`.
+  `run.json` gains `inputs` (run numbers). A macro that didn't end as `ran` adds to its history and never replaces it. A verdict is not
+  carried over to a new message, as the sweep does: it could hide a new bug in the same file.
 
 ### Task 10: The 22 macros
 

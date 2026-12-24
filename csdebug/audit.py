@@ -242,7 +242,8 @@ def _entries_text(drafts: list[tuple[Key, int, str, str]], today: str) -> str:
     return "\n".join(blocks)
 
 
-def _append(path: Path, text: str) -> None:
+def append(path: Path, text: str) -> None:
+    """Add entries to an audit file, never rewriting what is there."""
     old = path.read_text(encoding="utf-8") if path.exists() else ""
     path.parent.mkdir(parents=True, exist_ok=True)
     sep = "" if not old else ("\n" if old.endswith("\n") else "\n\n")
@@ -264,7 +265,7 @@ def rules(repo: Path, packages: list[str]) -> str:
         have = {x.key for x in entries} | set(match(entries, found).carried)
         new = [(k, found[k], v, why) for k, (v, why) in sorted(rule_drafts(run, index).items()) if k not in have]
         if new:
-            _append(path, _entries_text(new, date.today().isoformat()))
+            append(path, _entries_text(new, date.today().isoformat()))
             added += len(new)
     return f"audit: {added} rule drafts added over {len(packages)} packages (who = {RULE!r}: confirm or change each)"
 
@@ -323,7 +324,7 @@ def stub(repo: Path, package: str) -> str:
     have = {x.key for x in entries} | set(match(entries, found).carried)
     missing = [(k, n) for k, n in sorted(found.items()) if k not in have]
     if missing:
-        _append(path, stub_text(missing, date.today().isoformat()))
+        append(path, stub_text(missing, date.today().isoformat()))
     return f"audit: {len(missing)} entries to fill in added to {path}"
 
 

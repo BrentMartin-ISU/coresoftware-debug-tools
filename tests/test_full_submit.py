@@ -201,7 +201,7 @@ def test_run_submits(clone, monkeypatch, capsys):
     assert tmp.stat().st_mode & 0o777 == 0o700
     assert (tmp / "dagman.config").read_text() == "DAGMAN_USE_STRICT = 0\n"
     python = clone.root / ".venv/bin/python"
-    command = f"/usr/bin/env LD_LIBRARY_PATH=/a {python} -m csdebug full report {rundir.name}"
+    command = f"/usr/bin/env LD_LIBRARY_PATH=/a {python} -m csdebug full report --final {rundir}"
     assert (tmp / "run.dag").read_text().endswith(f"SCRIPT POST report {command}\n")
     assert clone.calls == [["condor_submit_dag", "-maxjobs", "10", str(tmp / "run.dag")]]
     assert clone.built == []
@@ -227,6 +227,7 @@ def test_run_submits(clone, monkeypatch, capsys):
         seconds=7200,
         memory_mib=8192,
     )
+    assert told["inputs"] == {name: None for name in told["submitted"]}
     assert (rundir / "source/base/Base.h").is_file()
     assert (rundir / "macros-06.sub").is_file() and (rundir / "build.sub").is_file()
 
@@ -264,6 +265,8 @@ def ran(clone, monkeypatch):
 
     def fake(paths):
         assert clone.built == [clone.rundir()] and clone.nice == [19]
+        built = {"packages": {}}  # what the replaced build_all would have left
+        _write(clone.f, {f"snapshots/{clone.rundir().name}/build.json": json.dumps(built)})
         for path in paths:
             spec = job.JobSpec(**json.loads(path.read_text()))
             names.append(spec.name)
@@ -283,12 +286,15 @@ def test_here(clone, ran, capsys):
     assert "on this node, nothing on condor; expected: build 2 min, macros 30 min in all" in out
     assert "2 of 2 macros have a result" in out and "macro job" not in out
     assert not list(clone.rundir().glob("*.sub"))
+    assert (clone.rundir() / "ended").is_file() and (clone.rundir() / "report.md").is_file()
+    assert str(clone.rundir() / "report.md") in out
 
 
 def test_here_without_a_result(clone, ran, capsys):
     clone.entries(["NoResult", "Good"])
     assert clone.run("--here", "--macro", "d/NoResult.C", "--macro", "d/Good.C") == 1
     assert "1 of 2 macros have a result" in capsys.readouterr().out
+    assert "lost: no result" in (clone.rundir() / "report.md").read_text()
 
 
 def test_here_too_long(clone, ran, capsys):
@@ -316,6 +322,7 @@ def test_here_failed_build(clone, ran, monkeypatch, capsys):
     monkeypatch.setattr(cache, "build_all", lambda rundir: 1)
     assert clone.run("--here", "--macro", "d/M01.C") == 2
     assert str(clone.rundir()) in capsys.readouterr().err and ran == []
+    assert "the build failed" in (clone.rundir() / "report.md").read_text()
 
 
 def test_a_held_lock_needs_the_build_job(clone, capsys):
@@ -349,6 +356,16 @@ def test_not_submitted(clone, monkeypatch):
     assert got["d/Skip.C"]["reason"] == "not wanted" and "system" in got["d/Writes.C"]["reason"]
     assert gone[0] in got["d/NoFile.C"]["reason"] and "2 of 2" in got["d/NoFile.C"]["reason"]
     assert json.loads((clone.f / "inputs.json").read_text()) == {"1 DST_X t": gone}
+    assert told["inputs"] == {"d__Good": None}
+
+
+def test_run_numbers(clone):
+    """The report words a macro's events with its input run's number."""
+    entries = '[[macro]]\npath = "d/Data.C"\ninput = "r"\nargs = { nEvents = "{events}" }\n'
+    clone.entries(["Sim"], entries)
+    _write(clone.macros, {"d/Data.C": MACRO.format("Data")})
+    assert clone.run("--macro", "d/Sim.C", "--macro", "d/Data.C") == 0
+    assert clone.told()["inputs"] == {"d__Sim": None, "d__Data": 1}
 
 
 def test_nothing_to_run(clone, capsys):

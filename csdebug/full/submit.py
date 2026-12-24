@@ -18,7 +18,7 @@ from typing import NamedTuple
 
 from csdebug import compile_commands, settings, stack
 from csdebug.clang_tidy import check_checkout
-from csdebug.full import cache, inputs, source, table
+from csdebug.full import cache, inputs, report, source, table
 from csdebug.full.job import JobSpec, run_jobs
 from csdebug.runtime import layout, run, setup
 
@@ -379,6 +379,11 @@ def _submit(
         "not_run": choice.not_run if choice else [],
         "unreached": choice.unreached if choice else [],
         "retry": plan.retry,
+        # the input run's number, which the report words the events with
+        "inputs": {
+            spec.name: macros.runs[kind].number if (kind := macros.macros[path].input) else None
+            for path, spec in specs.items()
+        },
     }
     (rundir / "jobs").mkdir()
     for spec in specs.values():
@@ -387,7 +392,7 @@ def _submit(
     if args.here:
         return _here(rundir, list(specs.values()))
     try:
-        dag_folder = _condor(checkout, rundir, jobs, build_job)
+        dag_folder = _condor(rundir, jobs, build_job)
     except (OSError, RuntimeError) as e:
         raise RuntimeError(f"{e}; the run folder is left at {rundir}") from None
     print(f"full run: {rundir.name} submitted; DAG in {dag_folder}")
@@ -405,32 +410,35 @@ def _refuse_here(expected: float, locked: bool) -> None:
 
 
 def _here(rundir: Path, specs: list[JobSpec]) -> int:
-    """Build, then the macros one after another, on this node. 0 when every macro has a result, 1 otherwise."""
+    """Build, then the macros one after another, on this node, then the report. 0 when every macro has a result,
+    1 otherwise."""
     os.nice(19)  # the compilers and macros inherit it
     if cache.build_all(rundir) != 0:
+        report.write_report(rundir, final=True)
         raise RuntimeError(f"the build failed; the run folder is left at {rundir}")
     code = run_jobs([rundir / "jobs" / f"{spec.name}.json" for spec in specs])
     count = sum((Path(spec.out) / "result.json").is_file() for spec in specs)
     print(f"full run: {rundir.name}: {count} of {_many(len(specs), 'macro')} have a result in {rundir / 'results'}")
+    report.write_report(rundir, final=True)
     return code
 
 
-def _condor(checkout: Path, rundir: Path, jobs: dict[str, list[JobSpec]], build_job: bool) -> Path:
+def _condor(rundir: Path, jobs: dict[str, list[JobSpec]], build_job: bool) -> Path:
     """Write the DAG and submit it. Without a build job, this node makes the run's snapshot first."""
     if not build_job and cache.build_all(rundir) != 0:
         raise RuntimeError("the snapshot could not be made")
     python = str(settings.ROOT / ".venv" / "bin" / "python")
     tmp = TMP / f"csdebug-full-{rundir.name}"
     tmp.mkdir(mode=0o700)  # must be new: in /tmp another user could have made it
-    report = f"/usr/bin/env LD_LIBRARY_PATH={os.environ.get('LD_LIBRARY_PATH', '')} {python} -m csdebug full report"
+    library_path = os.environ.get("LD_LIBRARY_PATH", "")
+    after = f"/usr/bin/env LD_LIBRARY_PATH={library_path} {python} -m csdebug full report --final {rundir}"
     for name, text in submit_files(rundir, python, os.environ, jobs, build_job, tmp).items():
         (rundir / name).write_text(text, encoding="utf-8")
     # DAGMan's strict mode stops it for having its log in /tmp
     (tmp / "dagman.config").write_text("DAGMAN_USE_STRICT = 0\n", encoding="utf-8")
-    text = dag(list(jobs), build_job, f"{report} {rundir.name}", rundir, tmp)
+    text = dag(list(jobs), build_job, after, rundir, tmp)
     (tmp / "run.dag").write_text(text, encoding="utf-8")
-    # from the checkout: the report finds the run by it
-    _call(["condor_submit_dag", "-maxjobs", str(AT_ONCE), str(tmp / "run.dag")], cwd=checkout)
+    _call(["condor_submit_dag", "-maxjobs", str(AT_ONCE), str(tmp / "run.dag")])
     return tmp
 
 

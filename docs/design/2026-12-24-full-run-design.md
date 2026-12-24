@@ -132,8 +132,8 @@ don't replace it.
   failed or linked the release's copy of one that did, and its files point at the live checkout instead of the frozen
   copy. It serves the trial, and can be deleted after the first fill.
 - **Snapshots** are kept while a run that used them is kept. The tool lists old ones; it deletes none by itself *(call)*.
-- **One build at a time** per checkout. `csdebug runtime`'s lock may not hold between machines, so the lock must be one that
-  does; step 2 tests it from a condor worker.
+- **One build at a time** per checkout; a second one waits. The lock has to hold between machines, which the trial tests from a
+  condor worker. `csdebug runtime` isn't affected: it builds in the live checkout, the cache in its own copy.
 - **The build job** asks for 4 cores, 12 GB (two packages at the measured worst of 4.9 GiB) and 6 hours *(call)*.
 
 Known build problems, handled by a short per-package exception list:
@@ -170,7 +170,7 @@ One committed file, `chains/full/macros.toml`: the macros repository's commit, t
 ```toml
 [[macro]]
 path = "JetProduction/Fun4All_JetSkimmedProductionYear3.C"
-args = ["{events}", "{file:DST_CALOFITTING}"]
+args = { nEvents = "{events}", fname = "{file:DST_CALOFITTING}" }
 input = "auau"        # one of the runs below
 events = 100          # optional, as are time and memory limits
 ```
@@ -183,9 +183,9 @@ events = 100          # optional, as are time and memory limits
   (`reviewed = "..."`). One with a fixed shared path in its body (`Fun4All_TrackFitting.C`) is skipped. This is a text
   check, not a wall: each macro is also read when its entry is written.
 - A macro that can't run as it is gets an entry with a `skip` reason, which the report shows.
-- Moving to a newer macros commit is a deliberate edit. The tool compares each macro's parameter list between the two
-  commits and refuses an entry whose list changed, or whose file is gone, until the entry is updated: a new argument in the
-  middle could otherwise be filled with an old value without any error *(exam)*.
+- Arguments are given **by name** *(exam; settled in the plan)*. Those the entry doesn't name keep the macro's own default, so
+  an argument added in the middle upstream can't take another one's value, and a renamed or removed one is refused.
+- Moving to a newer macros commit is a deliberate edit; the tool then names entries whose file is gone.
 - Never an event count that means "all" (often 0): the tool refuses it.
 
 ### Inputs
@@ -294,7 +294,7 @@ Each step is useful by itself, and Brent sees the results before the next.
 | Risk | What would settle it |
 |---|---|
 | 100 events may be too few | the 100 against 1000 check in step 4 |
-| Hard links and the build lock are untested between condor workers | step 2; if either fails, each run gets a full copy (2.3 GB) |
+| Hard links and the build lock are untested between condor workers | the trial, step 1; if either fails, each run gets a full copy (2.3 GB) |
 | A module that returns early on every event reads as "ran" | nothing in this design; only the report's wording limits it |
 | An error from a module's `End()` goes unseen | nothing in this design |
 | The unedited macros may not run with the checks added from outside | the trial, step 1 |

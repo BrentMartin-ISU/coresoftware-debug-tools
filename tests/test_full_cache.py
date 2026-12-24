@@ -478,6 +478,6 @@ def test_read_state(make):
     p = make(_package("base"))
     assert cache.read_state(p.cache, "ana.1") is None
     p.run()
-    assert cache.read_state(p.cache, "ana.1")["base"].state == "built"
+    assert (cache.read_state(p.cache, "ana.1") or {})["base"].state == "built"
     assert cache.read_state(p.cache, "ana.2") is None
     assert cache.saved_state(p.cache)["release"] == "ana.1"

@@ -65,15 +65,15 @@ def test_groups():
     jobs = submit.groups(specs, {})
     assert len(jobs) == 6 and max(map(len, jobs)) == 4 and names(jobs) == names([specs])
     specs = [_spec(f"s{i:02d}") for i in range(30)]
-    assert len(submit.groups(specs, {s.name: 110 for s in specs})) == 1
-    jobs = submit.groups(specs, {s.name: 110 for s in specs} | {"s07": 5000})
+    assert len(submit.groups(specs, {s.name: 110.0 for s in specs})) == 1
+    jobs = submit.groups(specs, {s.name: 110.0 for s in specs} | {"s07": 5000.0})
     assert ["s07"] in [[s.name for s in one] for one in jobs] and names(jobs) == names([specs])
     specs = [_spec(f"s{i}", 16384 if i % 2 else 4096) for i in range(16)]
     jobs = submit.groups(specs, {})
     assert len(jobs) == 4 and all(len({s.memory_mib for s in one}) == 1 for one in jobs)
 
 
-RUNDIR, TMP = Path("/f/runs/R"), Path("/tmp/csdebug-full-R")  # noqa: S108: only text here
+RUNDIR, TMP = Path("/f/runs/R"), Path("/tmp/csdebug-full-R")  # noqa: S108
 
 
 def test_dag():
@@ -137,6 +137,7 @@ class Clone:
         self.macros = self.root / "out" / "macros" / COMMIT
         self.calls: list[list[str]] = []
         self.built: list[Path] = []
+        self.nice: list[int] = []
         files = {".clang-tidy": "", "base/autogen.sh": "", "base/Makefile.am": "lib_LTLIBRARIES = libbase.la\n"}
         files |= {"base/Base.h": "class Base : public SubsysReco {};\n", "lib/autogen.sh": ""}
         files |= {"lib/Makefile.am": "lib_LTLIBRARIES = liblib.la\nliblib_la_LIBADD = -lbase\n"}
@@ -187,6 +188,7 @@ def clone(tmp_path, monkeypatch):
     monkeypatch.setattr(stack, "release", lambda: "ana.1")
     monkeypatch.setattr(stack, "stack_env", lambda release: {})
     monkeypatch.setattr(cache, "build_all", lambda rundir: c.built.append(rundir) or 0)
+    monkeypatch.setattr(submit.os, "nice", c.nice.append)
     monkeypatch.chdir(c.co)
     return c
 
@@ -245,6 +247,75 @@ def test_nothing_to_build(clone, capsys):
     assert "condor: no build job, 6 macro jobs" in capsys.readouterr().out
     assert "JOB build" not in (clone.tmp / f"csdebug-full-{clone.rundir().name}" / "run.dag").read_text()
     assert not (clone.rundir() / "build.sub").exists()
+
+
+def test_build_seconds():
+    entry = lambda seconds: cache.Entry("built", source.Prints("", ""), {}, [], "", seconds)  # noqa: E731
+    state = {"a": entry(400), "b": entry(100), "c": entry(100), "unfinished": entry(0)}
+    assert submit.build_seconds([], state) == 0
+    assert submit.build_seconds(["a", "b"], state) == 400
+    assert submit.build_seconds(["a", "b", "c", "unfinished", "new"], state) == 420
+
+
+@pytest.fixture
+def ran(clone, monkeypatch):
+    """The names of the specs run on the node; each gets a result, except those named No*."""
+    names = []
+
+    def fake(paths):
+        assert clone.built == [clone.rundir()] and clone.nice == [19]
+        for path in paths:
+            spec = job.JobSpec(**json.loads(path.read_text()))
+            names.append(spec.name)
+            if "No" not in spec.name:
+                _write(Path(spec.out), {"result.json": "{}"})
+        return int(any("No" in name for name in names))
+
+    monkeypatch.setattr(submit, "run_jobs", fake)
+    return names
+
+
+def test_here(clone, ran, capsys):
+    assert clone.run("--here", "--macro", "d/M01.C", "--macro", "d/M02.C") == 0
+    out = capsys.readouterr().out
+    assert ran == ["d__M01", "d__M02"]
+    assert clone.calls == [] and not list(clone.tmp.iterdir())
+    assert "on this node, nothing on condor; expected: build 2 min, macros 30 min in all" in out
+    assert "2 of 2 macros have a result" in out and "macro job" not in out
+    assert not list(clone.rundir().glob("*.sub"))
+
+
+def test_here_without_a_result(clone, ran, capsys):
+    clone.entries(["NoResult", "Good"])
+    assert clone.run("--here", "--macro", "d/NoResult.C", "--macro", "d/Good.C") == 1
+    assert "1 of 2 macros have a result" in capsys.readouterr().out
+
+
+def test_here_too_long(clone, ran, capsys):
+    for extra in ([], ["--dry-run"]):
+        assert clone.run("--here", *extra) == 2
+        out, err = capsys.readouterr()
+        assert "macros 330 min" in out and "condor" in err and err.count("\n") == 1
+    assert ran == [] and clone.built == [] and not list((clone.f / "runs").iterdir())
+
+
+def test_here_dry_run(clone, ran, capsys):
+    assert clone.run("--here", "--dry-run", "--macro", "d/M01.C") == 0
+    assert "macros 15 min" in capsys.readouterr().out
+    assert ran == [] and clone.built == [] and not clone.f.exists()
+
+
+def test_here_while_another_builds(clone, ran, capsys):
+    clone.state()
+    (clone.f / "cache" / "lock").write_text("x")
+    assert clone.run("--here", "--macro", "d/M01.C") == 2
+    assert "another build" in capsys.readouterr().err and ran == [] and clone.built == []
+
+
+def test_here_failed_build(clone, ran, monkeypatch, capsys):
+    monkeypatch.setattr(cache, "build_all", lambda rundir: 1)
+    assert clone.run("--here", "--macro", "d/M01.C") == 2
+    assert str(clone.rundir()) in capsys.readouterr().err and ran == []
 
 
 def test_a_held_lock_needs_the_build_job(clone, capsys):

@@ -465,17 +465,18 @@ class Choice(NamedTuple):
 def cover(packages: set[str], ran: dict[str, set[str]]) -> list[str]         # greedy; ties by name
 def choose(changed: set[str], rebuilt: set[str], modules: set[str], history: dict[str, dict[str, list[str]]], main: set[str]) -> Choice
 def groups(specs: list[JobSpec], took: dict[str, float], target: float = 3600, unknown: float = 900) -> list[list[JobSpec]]
-def dag(jobs: list[str], build: bool, report: str) -> str      # job names; whether there is a build job; the report's command
-def submit_files(rundir: Path, python: str, env: Mapping[str, str], jobs: dict[str, list[JobSpec]], build: bool) -> dict[str, str]    # file name -> text
+def dag(jobs: list[str], build: bool, report: str, rundir: Path, tmp: Path) -> str      # job names; whether there is a build job; the report's command
+def submit_files(rundir: Path, python: str, env: Mapping[str, str], jobs: dict[str, list[JobSpec]], build: bool, tmp: Path) -> dict[str, str]    # file name -> text
 
 # job.py
 def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when every spec has a result.json
 ```
   Jobs are named `macros-01`, `macros-02`, ... and run `csdebug full job SPEC.json...`.
   `history.json`: `{macro: {"ran": [packages], "loaded": [packages], "seconds": last time taken}}`. `run.json`: `{"id", "whole", "commit", "dirty", "release", "macros_commit",
-  "submitted": [names], "not_submitted": {path: {"status", "reason"}}, "not_run", "unreached"}`.
+  "submitted": [names], "not_submitted": {path: {"status", "reason"}}, "not_run", "unreached", "retry"}`;
+  `retry` names the failed packages given with `--package`, which are built again though nothing changed.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `test_choose`: a changed package with modules picks every macro that ran it; a changed library only the `main` macros that loaded it;
     packages rebuilt only through a header the smallest cover; the rest is in `not_run` and `unreached`.
   - `test_shared_header_edit`: `trackbase` changed (a library), `tpc` rebuilt; macro M, not `main`, is the only one that ran `tpc`: M is run.
@@ -495,21 +496,27 @@ def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when ev
   - `test_not_submitted`: no entry gives `not set up`, `skip` gives `skipped`, a problem of `table.problem` `skipped` with it, an
     unreadable file `no input`; none is submitted, all are in `run.json`.
   - `test_changed_without_a_full_run`: exit 2, one line saying to run the whole set first.
-- [ ] **Step 2: Run; expect** FAIL.
-- [ ] **Step 3: Implement `csdebug full run [--changed] [--package P] [--macro M] [--release R] [--dry-run]`.** Off the cluster: `setup.setup_problems`, exit 2.
+- [x] **Step 2: Run; expect** FAIL.
+- [x] **Step 3: Implement `csdebug full run [--changed] [--package P] [--macro M] [--release R] [--dry-run]`.** Off the cluster: `setup.setup_problems`, exit 2.
   The macros copy is made once: `git clone` into `<commit>.part`, `git checkout <commit>`, rename. Release: `--release`, else
   `state.json`'s, else `stack.release()`. `changed` compares `own` with the last full run's `build.json`. A condor submit failure exits 2
   and says the run folder that was left. `condor_submit_dag -maxjobs 10`.
   - `groups`: sort by `memory_mib`, then longest first, then name; start a new job when the next macro would pass the target.
   - `run_jobs` writes `results/<name>/started` before each macro. The budget counts from its own start.
-- [ ] **Step 4: Run; expect** PASS. Stage.
-- [ ] **Step 5 (cluster; tell Brent):** with one trivial job in a DAG: does the site accept DAGMan's own node log, or must it be moved to
+- [x] **Step 4: Run; expect** PASS. Stage.
+- [x] **Step 5 (cluster; tell Brent):** with one trivial job in a DAG: does the site accept DAGMan's own node log, or must it be moved to
   `/tmp/` too; does the `NOOP` node's script run on the node and does the clone's Python start in it. If not, `csdebug full report`
   is run by hand instead.
+  Found: a job's log must be under `/tmp/`, so the DAG has a new folder `/tmp/csdebug-full-<run>/` (mode 700); DAGMan's strict mode
+  refuses its own log there, so `dagman.config` sets `DAGMAN_USE_STRICT = 0`. The `NOOP` node's script ran on the node, with the
+  clone's Python. Tests of a DAG use `NOOP` nodes only: no one-second jobs on condor.
+- [x] **Step 6: `--here`** (asked for by Brent): build, then `run_jobs`, on the node at low priority, nothing on condor. Works with
+  the other options. Refused, exit 2, when the expected time is over an hour (a package's or macro's last time, else 120 s and
+  900 s), or when another build holds the cache. Until Task 9 it stops after the macros.
 
 ### Task 9: The report
 
-**Files:** Create `csdebug/full/report.py`. Modify `csdebug/full/__init__.py` (`report [RUN]`), `README.md` (a "Full run" section). Test:
+**Files:** Create `csdebug/full/report.py`. Modify `csdebug/full/__init__.py` (`report [RUN]`), `csdebug/full/submit.py` (`--here` ends with the report), `README.md` (a "Full run" section). Test:
 `tests/test_full_report.py`.
 
 **Interfaces:**

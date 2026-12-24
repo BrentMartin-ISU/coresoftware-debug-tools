@@ -89,7 +89,8 @@ Condor's own DAGMan does the ordering, so there is no scheduler of ours. All cod
 | `csdebug full run` | the whole set |
 | `csdebug full run --changed` | packages whose own files changed since the last full run, and the macros that use them |
 | `csdebug full run --package P` / `--macro M` | the same for named packages, or just these macros (repeatable) |
-| `csdebug full run --dry-run` | prints what it would build and run, and in how many condor jobs; submits nothing |
+| `csdebug full run --dry-run` | prints what it would build and run, in how many condor jobs and the expected time; submits nothing |
+| `csdebug full run --here` | the same on this node, macros one after another at low priority, nothing on condor; refused when it should take over an hour |
 | `csdebug full report [RUN]` | the merged report; before the end it says how many macros are still to come |
 
 `csdebug runtime` stays as it is: the tool for one chain on the node.

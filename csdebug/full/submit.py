@@ -1,5 +1,5 @@
 """`csdebug full run`: what is out of date, which macros that asks for, grouped into condor jobs, and the run folder
-and DAG they are submitted from."""
+and DAG they are submitted from. With --here, a small run on this node instead."""
 
 import json
 import os
@@ -19,17 +19,21 @@ from typing import NamedTuple
 from csdebug import compile_commands, settings, stack
 from csdebug.clang_tidy import check_checkout
 from csdebug.full import cache, inputs, source, table
-from csdebug.full.job import JobSpec
+from csdebug.full.job import JobSpec, run_jobs
 from csdebug.runtime import layout, run, setup
 
 TABLE = setup.CHAINS / "full" / "macros.toml"
 MACROS_URL = "https://github.com/sPHENIX-Collaboration/macros.git"
-TMP = Path("/tmp")  # noqa: S108: the site rejects a condor log elsewhere, and DAGMan's lie next to the DAG
+# the site rejects a condor log elsewhere, and DAGMan's own lie next to the DAG
+TMP = Path("/tmp")  # noqa: S108
 AT_ONCE = 10  # jobs
 JOB_SECONDS = 8 * 3600
 BUILD_SECONDS = 6 * 3600
 GRACE = 1800  # seconds past the macros' own limits
 CALL_SECONDS = 600
+UNKNOWN_MACRO = 900  # seconds expected of one that never ran
+UNKNOWN_PACKAGE = 120  # and of one never built
+HERE_SECONDS = 3600  # expected; a longer run doesn't belong on a shared node
 
 
 class Choice(NamedTuple):
@@ -67,7 +71,7 @@ def choose(
 
 
 def groups(
-    specs: list[JobSpec], took: dict[str, float], target: float = 3600, unknown: float = 900
+    specs: list[JobSpec], took: dict[str, float], target: float = 3600, unknown: float = UNKNOWN_MACRO
 ) -> list[list[JobSpec]]:
     """The macros of each job: those of similar memory together, up to about `target` seconds of expected time."""
 
@@ -175,7 +179,13 @@ class _Plan(NamedTuple):
     build: list[str]  # packages
     retry: list[str]
     choice: Choice | None  # None: the whole set
-    prints: dict[str, source.Prints]
+    seconds: float  # expected of the build
+
+
+def build_seconds(build: list[str], state: Mapping[str, cache.Entry]) -> float:
+    """How long the packages should take: their last times, cache.AT_ONCE of them at a time."""
+    times = [(state[p].seconds if p in state else 0) or UNKNOWN_PACKAGE for p in build]
+    return max(sum(times) / cache.AT_ONCE, max(times, default=0))
 
 
 def _plan(
@@ -199,22 +209,23 @@ def _plan(
     state = cache.read_state(full / "cache", release) or {}
     retry = [p for p in named if p in state and state[p].state == "failed"]
     build = cache.planned(cache.in_order(graph), graph, state, prints, retry)
+    seconds = build_seconds(build, state)
     if not (args.changed or named):
-        return _Plan(build, retry, None, prints)
+        return _Plan(build, retry, None, seconds)
     old = last.get("packages", {})
     changed = set(named) or {p for p in found if prints[p].own != old.get(p, {}).get("own")}
     modules = set(layout.module_classes(root, found).values())
     main = {path for path, macro in macros.macros.items() if macro.main}
     choice = choose(changed, set(build), modules, _json(full / "history.json"), main)
-    return _Plan(build, retry, choice, prints)
+    return _Plan(build, retry, choice, seconds)
 
 
 def _arguments(macro: table.Macro, text: str, macros: table.Table, env: dict, known: dict) -> tuple[str, dict]:
     """The macro's arguments and list files, with its input files looked up and found readable."""
     named = [table.PLACEHOLDER.fullmatch(v) for v in macro.args.values() if isinstance(v, str)]
     kinds = [m[3] for m in named if m and m[3]] + list(macro.lists.values())
-    files = {kind: inputs.find(macros.runs[macro.input], kind, env, known) for kind in kinds}
-    got = table.arguments(macro, table.parameters(text, Path(macro.path).stem), files)
+    files = {kind: inputs.find(macros.runs[macro.input or ""], kind, env, known) for kind in kinds}
+    got = table.arguments(macro, table.parameters(text, Path(macro.path).stem) or [], files)
     paths = list(dict.fromkeys(path for found in files.values() for path in found))
     if bad := inputs.unreadable(paths):
         raise inputs.InputError(f"{len(bad)} of {len(paths)} files unreadable, the first {bad[0]}")
@@ -239,8 +250,8 @@ def _specs(
             not_submitted[path] = {"status": "not set up", "reason": "no entry in the table"}
             continue
         file = copy / path
-        text = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else None
-        reason = "not in the macros repository" if text is None else table.problem(macro, text)
+        text = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
+        reason = table.problem(macro, text) if file.is_file() else "not in the macros repository"
         if reason:
             not_submitted[path] = {"status": "skipped", "reason": reason}
             continue
@@ -271,7 +282,7 @@ def _many(count: int, what: str) -> str:
     return f"{count} {what}{'' if count == 1 else 's'}"
 
 
-def _tell(build: list[str], specs: dict, not_submitted: dict, build_job: bool, jobs: int) -> None:
+def _tell(build: list[str], specs: dict, not_submitted: dict, where: str) -> None:
     print(f"full run: {_many(len(build), 'package')} to build" + (f": {' '.join(build)}" if build else ""))
     print(f"{_many(len(specs), 'macro')} to run:")
     for path in specs:
@@ -279,17 +290,19 @@ def _tell(build: list[str], specs: dict, not_submitted: dict, build_job: bool, j
     if not_submitted:
         counts = Counter(one["status"] for one in not_submitted.values())
         print("not run: " + ", ".join(f"{n} {status}" for status, n in sorted(counts.items())))
-    print(f"condor: {'1 build job' if build_job else 'no build job'}, {_many(jobs, 'macro job')}", flush=True)
+    print(where, flush=True)
 
 
-def _prepare(args: Namespace, checkout: Path, full: Path, rundir: Path) -> None:
-    """Plan the run and, unless --dry-run, fill its run folder and submit it."""
+def _prepare(args: Namespace, checkout: Path, full: Path, rundir: Path) -> int:
+    """Plan the run and, unless --dry-run, fill its run folder and submit it, or run it with --here."""
     macros = table.load_table(TABLE)
     args.package = list(dict.fromkeys(setup.package_path(checkout, p) for p in args.package))
     last: dict = {}
     if args.changed or args.package:
         if not (full / "last-full").is_file() or not (full / "history.json").is_file():
-            raise ValueError("--changed and --package need a full run first: run the whole set first (csdebug full run)")
+            raise ValueError(
+                "--changed and --package need a full run first: run the whole set first (csdebug full run)"
+            )
         rid = (full / "last-full").read_text(encoding="utf-8").strip()
         last = json.loads((full / "snapshots" / rid / "build.json").read_text(encoding="utf-8"))
     release = args.release or cache.saved_state(full / "cache").get("release") or stack.release()
@@ -297,11 +310,10 @@ def _prepare(args: Namespace, checkout: Path, full: Path, rundir: Path) -> None:
     if unknown := [m for m in args.macro if m not in macros.macros and not (copy / m).is_file()]:
         raise ValueError(f"no macro {', '.join(unknown)} in the table or the macros repository")
     if args.dry_run:
-        _submit(args, checkout, full, rundir, macros, copy, release, last)
-        return
+        return _submit(args, checkout, full, rundir, macros, copy, release, last)
     rundir.mkdir(parents=True)
     try:
-        _submit(args, checkout, full, rundir, macros, copy, release, last)
+        return _submit(args, checkout, full, rundir, macros, copy, release, last)
     except BaseException:
         if not (rundir / "run.json").exists():  # nothing in it to look at
             shutil.rmtree(rundir, ignore_errors=True)
@@ -317,7 +329,7 @@ def _submit(
     copy: Path,
     release: str,
     last: dict,
-) -> None:
+) -> int:
     if args.dry_run:
         root, frozen = checkout, {"files": source.listed(checkout)}
     else:
@@ -342,10 +354,18 @@ def _submit(
     history = _json(full / "history.json")
     took = {spec.name: history[path]["seconds"] for path, spec in specs.items() if path in history}
     jobs = {f"macros-{i:02d}": group for i, group in enumerate(groups(list(specs.values()), took), 1)}
-    build_job = bool(plan.build) or (full / "cache" / "lock").exists()  # a held lock: the job waits for it
-    _tell(plan.build, specs, not_submitted, build_job, len(jobs))
+    locked = (full / "cache" / "lock").exists()
+    build_job = bool(plan.build) or locked  # a held lock: the job waits for it
+    macro_seconds = sum(took.get(spec.name, UNKNOWN_MACRO) for spec in specs.values())
+    where = f"condor: {'1 build job' if build_job else 'no build job'}, {_many(len(jobs), 'macro job')}"
+    if args.here:
+        where = "on this node, nothing on condor"
+    where += f"; expected: build {plan.seconds / 60:.0f} min, macros {macro_seconds / 60:.0f} min in all"
+    _tell(plan.build, specs, not_submitted, where)
+    if args.here:
+        _refuse_here(plan.seconds + macro_seconds, locked)
     if args.dry_run:
-        return
+        return 0
 
     told = {
         "id": rundir.name,
@@ -364,11 +384,35 @@ def _submit(
     for spec in specs.values():
         _write_json(rundir / "jobs" / f"{spec.name}.json", asdict(spec))
     _write_json(rundir / "run.json", told)
+    if args.here:
+        return _here(rundir, list(specs.values()))
     try:
         dag_folder = _condor(checkout, rundir, jobs, build_job)
     except (OSError, RuntimeError) as e:
         raise RuntimeError(f"{e}; the run folder is left at {rundir}") from None
     print(f"full run: {rundir.name} submitted; DAG in {dag_folder}")
+    return 0
+
+
+def _refuse_here(expected: float, locked: bool) -> None:
+    if expected > HERE_SECONDS:
+        raise ValueError(
+            f"about {expected / 60:.0f} min is too long for a shared node (limit {HERE_SECONDS // 60}): "
+            "leave out --here to use condor"
+        )
+    if locked:
+        raise ValueError("another build holds the cache: try again when it has ended, or leave out --here")
+
+
+def _here(rundir: Path, specs: list[JobSpec]) -> int:
+    """Build, then the macros one after another, on this node. 0 when every macro has a result, 1 otherwise."""
+    os.nice(19)  # the compilers and macros inherit it
+    if cache.build_all(rundir) != 0:
+        raise RuntimeError(f"the build failed; the run folder is left at {rundir}")
+    code = run_jobs([rundir / "jobs" / f"{spec.name}.json" for spec in specs])
+    count = sum((Path(spec.out) / "result.json").is_file() for spec in specs)
+    print(f"full run: {rundir.name}: {count} of {_many(len(specs), 'macro')} have a result in {rundir / 'results'}")
+    return code
 
 
 def _condor(checkout: Path, rundir: Path, jobs: dict[str, list[JobSpec]], build_job: bool) -> Path:
@@ -401,8 +445,7 @@ def main(args: Namespace) -> int:
         check_checkout(checkout)
         run.refuse_whitespace(checkout)
         full = settings.ROOT / "out" / compile_commands.out_dir(checkout).name / "full"
-        _prepare(args, checkout, full, full / "runs" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
+        return _prepare(args, checkout, full, full / "runs" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
     except (OSError, ValueError, RuntimeError, tomllib.TOMLDecodeError, source.SourceError) as e:
         print(f"full run: {' '.join(str(e).split())}", file=sys.stderr)
         return 2
-    return 0

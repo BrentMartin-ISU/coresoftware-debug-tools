@@ -35,7 +35,8 @@ class Table:
     macros: dict[str, Macro]
 
 
-TYPE = r"(?:raw:)?[A-Za-z0-9_]+"
+# "raw:tpc/ebdc00_0" is one part of a detector
+TYPE = r"(?:raw:[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)?|[A-Za-z0-9_]+)"
 PLACEHOLDER = re.compile(rf"\{{(?:(events)|(file|list):({TYPE}))\}}")
 # what a macro entry may hold: key -> the types of its value
 KEYS = {
@@ -271,7 +272,7 @@ def _value(macro: Macro, value: object, files: dict[str, list[str]], lists: dict
         return str(macro.events)
     found = _files(files, kind)
     if how == "list":
-        name = f"{kind.replace(':', '_')}.list"
+        name = f"{re.sub('[:/]', '_', kind)}.list"
         lists[name] = found
         return _quoted(name)
     if len(found) != 1:

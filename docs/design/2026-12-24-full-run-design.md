@@ -179,7 +179,8 @@ input = "auau"        # one of the runs below
 events = 100          # optional, as are time and memory limits
 ```
 
-- `{file:TYPE}` becomes that run's file of that type, `{list:TYPE}` the path of a list file naming them. A macro that reads a fixed file name
+- `{file:TYPE}` becomes that run's file of that type, `{list:TYPE}` the path of a list file naming them. Raw data is
+  `raw:tpc`, or `raw:tpc/ebdc00_0` for one part of the detector. A macro that reads a fixed file name
   (`gl1daq.list`) names it in the entry, and the tool puts the list in the job's folder under that name.
 - A macro without an entry is reported as **not set up**, so the full number is always visible.
 - **Writing outside the job's folder:** 5 of the macros have a default output folder on shared disk and 12 run shell commands

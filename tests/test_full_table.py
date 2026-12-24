@@ -120,6 +120,8 @@ def test_file_and_list():
     assert lists == {"T.list": ["/a", "/b"], "gl1daq.list": ["/g"]}
     m = macro(args={"fname": "{list:raw:GL1}"})
     assert table.arguments(m, params(), {"raw:GL1": ["/g"]}) == ('1, "raw_GL1.list"', {"raw_GL1.list": ["/g"]})
+    m = macro(args={"fname": "{list:raw:tpc/ebdc00_0}"})
+    assert table.arguments(m, params(), {"raw:tpc/ebdc00_0": ["/t"]})[1] == {"raw_tpc_ebdc00_0.list": ["/t"]}
 
 
 ALL = {"nEvents": "{events}"}
@@ -275,7 +277,11 @@ def test_the_committed_table_loads():
         "auau-triggered": 68114,
         "raw": 80568,
     }
-    assert [m.main for m in t.macros.values()] == [True, True]
+    assert [path.rsplit("/", 1)[-1] for path, m in t.macros.items() if m.main] == [
+        "Fun4All_JetSkimmedProductionYear3.C",
+        "Fun4All_G4_sPHENIX.C",
+    ]
+    assert "spin database" in t.macros["SpinProduction/Fun4All_xingshift.C"].skip  # running it writes there
     jets = t.macros["JetProduction/Fun4All_JetSkimmedProductionYear3.C"]
     assert (jets.input, jets.events) == ("auau", 100)
     simulation = t.macros["detectors/sPHENIX/Fun4All_G4_sPHENIX.C"]

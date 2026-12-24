@@ -65,7 +65,22 @@ def test_one_copy_of_each_file(isql):
     assert inputs.find(RUN, "DST_CALO", {}, {}) == ["/b/a", "/z/b"]
 
 
-@pytest.mark.parametrize("wanted", ["DST'x", "", "DST CALO", "raw:", "raw:../GL1", "BAD", "NO_TAG"])
+@pytest.mark.parametrize(
+    "wanted",
+    [
+        "DST'x",
+        "",
+        "DST CALO",
+        "raw:",
+        "raw:../GL1",
+        "raw:tpc/",
+        "raw:tpc/a/b",
+        "raw:tpc/../x",
+        "DST_X/a",
+        "BAD",
+        "NO_TAG",
+    ],
+)
 def test_names_are_checked(isql, wanted):
     with pytest.raises(inputs.InputError, match="79513"):
         inputs.find(RUN, wanted, {}, {})
@@ -95,6 +110,25 @@ def test_refused_query(isql):
     isql.errors = "[ISQL]ERROR: Could not SQLExecute\n"  # and exit 0, as the real one does
     with pytest.raises(inputs.InputError, match="isql failed.*SQLExecute"):
         inputs.find(RUN, "DST_CALO", {}, {})
+
+
+def test_raw_part(isql, tmp_path, monkeypatch):
+    monkeypatch.setattr(inputs, "RAW", tmp_path)
+    folder = tmp_path / "tpc" / "physics"
+    folder.mkdir(parents=True)
+    for name in (
+        "TPC_ebdc00_0_physics",
+        "TPC_ebdc00_1_physics",
+        "TPC_ebdc10_0_physics",
+        "physics_intt1",
+        "physics_intt11",
+    ):
+        for run in ("00079513-0000", "00079514-0000", "00079513-0001"):
+            (folder / f"{name}-{run}.evt").write_text("x")
+    known: dict = {}
+    for part, name in (("ebdc00_0", "TPC_ebdc00_0_physics"), ("intt1", "physics_intt1")):
+        assert inputs.find(RUN, f"raw:tpc/{part}", {}, known) == [str(folder / f"{name}-00079513-0000.evt")]
+    assert list(known) == ["79513 raw:tpc/ebdc00_0", "79513 raw:tpc/intt1"]
 
 
 def test_raw(isql, tmp_path, monkeypatch):

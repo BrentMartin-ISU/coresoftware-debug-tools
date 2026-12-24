@@ -18,8 +18,11 @@ class InputError(ValueError):
     """No usable list of files; the message names the run and the type."""
 
 
-def _raw(run: Run, detector: str) -> list[str]:
-    return sorted(str(path) for path in (RAW / detector / "physics").glob(f"*-{run.number:08d}-0000.*"))
+def _raw(run: Run, detector: str, part: str) -> list[str]:
+    """The detector's files of segment 0; with a part ("ebdc00_0") only those with it in their name."""
+    names = f"*_{part}[-_]*" if part else "*"  # the "-" before the run number may be the one after the part
+    found = (RAW / detector / "physics").glob(f"{names}{run.number:08d}-0000.*")
+    return sorted(str(path) for path in found if f"-{run.number:08d}-0000." in path.name)
 
 
 def _catalog(run: Run, wanted: str, tag: str, env: Mapping[str, str]) -> list[str]:
@@ -55,19 +58,20 @@ def _catalog(run: Run, wanted: str, tag: str, env: Mapping[str, str]) -> list[st
 
 
 def find(run: Run, wanted: str, env: Mapping[str, str], known: dict[str, list[str]]) -> list[str]:
-    """The run's files of a type ("DST_CALO", or "raw:GL1"), from `known` when they are there, else added to it."""
+    """The run's files of a type ("DST_CALO", "raw:GL1" or "raw:tpc/ebdc00_0"), from `known` when they are there, else
+    added to it."""
     raw = wanted.startswith("raw:")
-    name = wanted.removeprefix("raw:")
+    name, slash, part = wanted.removeprefix("raw:").partition("/")
     tag = "" if raw else run.tags.get(wanted, "")
     key = f"{run.number} {wanted} {tag}".rstrip()
     if key in known:
         return known[key]
     try:
-        if not NAME.fullmatch(name):
+        if not NAME.fullmatch(name) or (slash and not (raw and NAME.fullmatch(part))):
             raise InputError("not a file type")
         if not raw and not NAME.fullmatch(tag):
             raise InputError(f"{tag!r} is not a production tag" if tag else "no production tag in the table")
-        found = _raw(run, name) if raw else _catalog(run, wanted, tag, env)
+        found = _raw(run, name, part) if raw else _catalog(run, wanted, tag, env)
         if not found:
             raise InputError("no files")
     except InputError as e:

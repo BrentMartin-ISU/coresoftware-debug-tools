@@ -186,7 +186,7 @@ def run_job(spec: JobSpec) -> int
   `results/<name>/result.json`: `{"name", "status", "reason", "events", "asked", "seconds", "peak_mib", "capped", "cut",
   "packages": {name: status}, "rows": [{"count", "modules", "suspect"}], "findings": [...]}`, rows and findings in the same order.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 OK = job.Ended(0, "", 900)
@@ -220,8 +220,8 @@ def test_macro_status(canary, ended, watched, asked, want):
     command is `["root.exe", "-b", "-q", <start.C>, '<macro>(100, "x")']`.
   - `test_missing_root_is_a_result`: `guarded` raising `OSError` still writes a result: `failed`, with the error as reason.
 
-- [ ] **Step 2: Run them; expect** failures on the missing module.
-- [ ] **Step 3: Implement.** Decisions the tests leave open:
+- [x] **Step 2: Run them; expect** failures on the missing module.
+- [x] **Step 3: Implement.** Decisions the tests leave open:
   - Working folder: a new folder under `$_CONDOR_SCRATCH_DIR`, else under `tempfile.gettempdir()`; removed at the end. Only `root.log`,
     `watch.txt` and `ubsan.*` are copied to `out`, trimmed.
   - `guarded` starts a new session, and once a second adds up the resident memory of the processes in it from `/proc/*/stat`. The
@@ -230,13 +230,15 @@ def test_macro_status(canary, ended, watched, asked, want):
   - `Roots.checkout` is `spec.prefix`; packages, headers, libraries and classes are read from `spec.source`. Checked packages are those
     `built` in `build.json`. Suspect packages are the keys of `mixed`.
   - `csdebug full job SPEC.json` exits 0 whenever `result.json` was written.
-- [ ] **Step 4: Run the fast tests; expect** PASS. Stage.
+- [x] **Step 4: Run the fast tests; expect** PASS. Stage.
 
 ### Gate: the trial (cluster, on the node)
 
 Uses the build of 2026-12-23 (`out/<checkout>/full-build/install`), a `build.json` written from its `results.json`, two hand-written specs
 in `out/`, and the live checkout as both `source` and `prefix`.
 
+- [ ] The snapshot is a hard-linked copy in another folder, not the build's own: libraries that remember their install folder would
+  otherwise load from there and read `release copy`.
 - [ ] `Fun4All_G4_sPHENIX.C`, 1 event, then `Fun4All_JetSkimmedProductionYear3.C` on run 75391's DST_CALOFITTING file with 100 and
   with 1000 events. The simulation macro's default input is a web address: note whether a node can read it.
 - [ ] **Passes when**, for both: the canary reported; `watch.txt` has `CSDEBUG_END` although the macro calls `gSystem->Exit`; its modules

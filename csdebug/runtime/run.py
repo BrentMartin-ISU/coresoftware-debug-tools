@@ -241,7 +241,7 @@ def summary(
     return lines
 
 
-def _read_logs(run_dir: Path) -> tuple[list[str], bool]:
+def read_logs(run_dir: Path) -> tuple[list[str], bool]:
     texts, total = [], 0
     for path in sorted(run_dir.glob("ubsan.*")):
         if total >= LOG_CAP:
@@ -346,7 +346,7 @@ def main(argv: list[str]) -> int:
                 print(f"runtime: the macro ran past --timeout {args.timeout} s and was stopped", file=sys.stderr)
             returncode = -9 if code is None else code
             stdout = (run_dir / "root.log").read_text(encoding="utf-8", errors="replace")
-            ubsan, capped = _read_logs(run_dir)
+            ubsan, capped = read_logs(run_dir)
         except OSError as e:  # a full disk, no access, no root.exe: it could not run
             print(f"runtime: {e}", file=sys.stderr)
             return 2

@@ -9,10 +9,10 @@
 // CSDEBUG_ASSERT_LOG, stderr. A pthread mutex, not std::mutex: the stack's GCC <mutex> doesn't compile against a newer
 // glibc, and this lets the handler be built and tried on such a machine.
 //
-// Frames come from backtrace() and are named by UBSan's symbolizer. A library loaded after the symbolizer started
-// (every package library) keeps "<null>" and its (module+offset): addr2line -f -C -i -e <module> <offset - 1> names it,
-// inlined callers included. The report's own file:line is the libstdc++ header's (array:208); the line in the package
-// is the first frame inside it.
+// Frames come from backtrace() and are named by UBSan's symbolizer, functions inlined into a frame included, so the
+// first frame in a package is the line of the bad read. UBSan names nothing before its own first report (in a chain,
+// the canary's): until then a frame is "<null>" and its (module+offset), which addr2line -f -C -i -e <module>
+// <offset - 1> names. The report's own file:line is the libstdc++ header's (array:208).
 
 #include <execinfo.h>
 #include <fcntl.h>
@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <set>
 #include <string>
 #include <utility>
@@ -119,11 +120,16 @@ extern "C" void csdebug_assert_fail(const char* file, int line, const char* func
   {
     std::string text;
     append(text, "%s:%d:1: runtime error: libstdc++ assertion '%s' failed in %s\n", file, line, condition, function);
+    int number = 0;
     for (int i = 1; i < n; ++i)
     {
-      char where[2048];
+      // one string per function inlined at this address, innermost first, then an empty string
+      char where[8192] = {};
       __sanitizer_symbolize_pc(static_cast<char*>(frames[i]) - 1, "%p in %f %L", where, sizeof where);
-      append(text, "    #%d %s\n", i - 1, where);
+      for (const char* one = where; one < where + sizeof where && *one != '\0'; one += std::strlen(one) + 1)
+      {
+        append(text, "    #%d %s\n", number++, one);
+      }
     }
     append(text, "\n");
     const char* path = std::getenv("CSDEBUG_ASSERT_LOG");

@@ -95,18 +95,17 @@ on (see the design, "Next" item 1). Open:
   libstdc++ assertion ...`. The line in the package is the first frame inside it. A report parser that groups by the
   report line puts every assertion in "outside"; it has to take the first frame in a checked package instead.
   Done 2026-12-14: `csdebug/runtime/report.py` does (Task 1).
-- **Frames in package libraries are not named in the log.** UBSan's symbolizer has started before they load, so their
-  frames read `<null> (libjetbackground.so+0x1199)`. `addr2line -f -C -i -e <library> <offset - 1>` names them,
-  inlined callers included (checked: it gives the package line under `std::array::operator[]`). Fix: symbolise those
-  frames when the logs are read.
+- **Frames are not named before UBSan's own first report.** Until then they read `<null> (<library>+0x1199)`;
+  `addr2line -f -C -i -e <library> <offset - 1>` names them. In a chain the canary reports first, so package frames are
+  named (checked 2026-12-23, `jets`); only a program without the canary is affected.
 - **One report per call site, not per event.** A bug that fires every event is one line; the count of firings is not
   kept. Add a counter per site, written at exit, if the counts matter.
 - **Only code compiled in the checked packages is checked.** A container read inside a release library (an unchecked
   package) is not seen, as with UBSan.
-- **The call site's outer inlined frames are lost.** `__sanitizer_symbolize_pc` names only the innermost inlined
-  function: the `jets` report's frame #0 is `std::array::operator[]` (array:208) and #1 jumps to
-  `BeamBackgroundFilterAndQA::ApplyFilters`, without `StreakSidebandFilter::ApplyFilter` (inlined there) or its line.
-  Fix: write module+offset for each frame and expand them with `addr2line -i` when the logs are read.
+- **Fixed 2026-12-23: the call site's inlined frames were lost.** `__sanitizer_symbolize_pc` returns one string per
+  inlined function and the handler printed only the first, so the `jets` report was placed at
+  `BeamBackgroundFilterAndQA::ApplyFilters` instead of `StreakSidebandFilter::ApplyFilter` (inlined there). It prints
+  them all now; the stack test `test_assertion_names_the_inlined_function` keeps it.
 - **UBSan's vptr check reports `findNode::getClass` in every package** (`phool/getClass.h:41` downcast and `:44`
   member call: the node is a `PHIODataNode<PHObject>` cast to `PHIODataNode<T>`). The framework's own pattern, from a
   release header, so it repeats in each checked package and buries the rest. Decide: a UBSan suppression for

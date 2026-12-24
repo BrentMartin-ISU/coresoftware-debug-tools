@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from csdebug import settings, stack
-from csdebug.runtime import build, setup
+from csdebug.runtime import build, report, setup
 
 pytestmark = [
     pytest.mark.stack,
@@ -71,6 +71,55 @@ def test_assertions_report_and_go_on(tmp_path):
     text = log.read_text()
     assert text.count("runtime error: libstdc++ assertion '__n < this->size()'") == 1, text  # 3 calls, 1 site
     assert re.search(r"#0 0x[0-9a-f]+ in ", text), text
+
+
+# the read sits in a function inlined into its caller, as StreakSidebandFilter::ApplyFilter was in the jets chain
+INLINED = r"""
+#include <array>
+#include <cstdio>
+static inline __attribute__((always_inline)) float apply_filter(const std::array<float, 64>& row, std::size_t i)
+{
+  return row[i];  // the bad read
+}
+__attribute__((noinline)) float apply_filters(const std::array<float, 64>& row, std::size_t i)
+{
+  return 1 + apply_filter(row, i);
+}
+int main(int argc, char**)
+{
+  volatile int top = 2147483647;
+  top = top + argc;  // UBSan names no frame before its own first report; in a chain that is the canary's
+  static std::array<float, 64> row{};
+  std::printf("reached the end %g\n", apply_filters(row, 63 + argc));
+  return 0;
+}
+"""
+
+
+def test_assertion_names_the_inlined_function(tmp_path):
+    env = build.build_env(stack.stack_env(stack.release()), tmp_path / "install")
+    build.build_assert_handler(tmp_path, env)
+    source = tmp_path.resolve() / "pkg" / "filter.cc"
+    source.parent.mkdir()
+    source.write_text(INLINED)
+    lib = tmp_path / "install" / "lib"
+    flags = [*env["CXXFLAGS"].split(), *env["LDFLAGS"].split()]
+    compile_ = ["g++", *flags, "-o", "filter", str(source), *env["LIBS"].split(), f"-Wl,-rpath,{lib}"]
+    subprocess.run(compile_, cwd=tmp_path, env=env, check=True, timeout=120)
+    log = tmp_path / build.ASSERT_LOG
+    run_env = {**env, "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=0", "CSDEBUG_ASSERT_LOG": str(log)}
+    p = subprocess.run([str(tmp_path / "filter")], env=run_env, capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0 and "reached the end" in p.stdout, p.stderr
+    text = log.read_text()
+    (found,) = report.parse_ubsan(text)
+    names = [f.message for f in found.frames]
+    assert "apply_filter" in names, text  # a static function prints without its arguments
+    assert names[names.index("apply_filter") + 1].startswith("apply_filters("), text
+    numbers = re.findall(r"^ +#(\d+) ", text, re.M)
+    assert numbers == [str(i) for i in range(len(numbers))], text
+    line = INLINED.splitlines().index("  return row[i];  // the bad read") + 1
+    roots = report.Roots(str(tmp_path.resolve()), ["pkg"], {}, {})
+    assert report.place(found, roots)[:2] == ("pkg/filter.cc", line), text
 
 
 def test_assertion_log_in_a_missing_folder_goes_to_stderr(tmp_path):

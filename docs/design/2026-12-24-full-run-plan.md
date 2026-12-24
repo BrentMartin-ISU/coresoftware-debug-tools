@@ -295,7 +295,7 @@ def fingerprints(root: Path, files: list[str], packages: list[str], release: str
   `layout.reached_headers(checkout: Path, package: str, owned: dict[str, Path]) -> dict[str, Path]`: the headers in `owned` that the
   package's sources reach, directly or through each other. `differing_headers` uses the same walk and keeps its results.
 
-- [ ] **Step 1: Write the failing tests** (a small git repository in `tmp_path`: packages `base` with `Base.h`, `user` whose `.cc`
+- [x] **Step 1: Write the failing tests** (a small git repository in `tmp_path`: packages `base` with `Base.h`, `user` whose `.cc`
   includes `<base/Base.h>`, `far` including nothing)
   - `test_freeze`: tracked and new untracked files are copied with their modes, ignored ones aren't, an uncommitted edit is in the
     copy, `dirty` is True, a tracked file deleted from disk is left out.
@@ -306,7 +306,7 @@ def fingerprints(root: Path, files: list[str], packages: list[str], release: str
   - `test_nested_package_is_not_its_parents`: a file under `a/b` (itself a package) changes `a/b`, not `a`.
   - `test_release_flags_and_tool_files_count`: another release, a changed `build.CXXFLAGS`, or a changed `EXEMPT` entry
     changes `sources` but not `own`.
-- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement:** SHA-256 over sorted (path, content hash) pairs; file list from
+- [x] **Step 2: Run; expect** FAIL. **Step 3: Implement:** SHA-256 over sorted (path, content hash) pairs; file list from
   `git ls-files -co --exclude-standard -z`; `sync` keeps its list in `source.files`. **Step 4: Run; expect** PASS. Stage.
 
 ### Task 5: The build cache

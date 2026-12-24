@@ -201,7 +201,7 @@ def test_parts_are_not_ambiguous():
 def test_release_flags_and_tool_files_count(repo, tmp_path, monkeypatch):
     before = _prints(repo)
 
-    def only_sources(after, packages=frozenset(PACKAGES)):
+    def only_sources(after, packages=tuple(PACKAGES)):
         assert _changed(before, after, "own") == set()
         assert _changed(before, after, "sources") == set(packages)
 

@@ -145,37 +145,56 @@ def _flags() -> str:
     return f"{build.CXXFLAGS}\n{build.LDFLAGS}\n{asserts}"
 
 
-def fingerprints(root: Path, files: list[str], packages: list[str], release: str) -> dict[str, Prints]:
-    """Each package's fingerprints, by content. A file belongs to the deepest package around it."""
-    # both live only for this call: the files may be edited before the next one
-    read = functools.cache(lambda path: path.read_bytes())
-    content = functools.cache(lambda path: hashlib.sha256(read(path)).hexdigest())
-
+def package_files(files: Iterable[str], packages: list[str]) -> dict[str, list[str]]:
+    """Each package's own files: a file belongs to the deepest package around it."""
     own: dict[str, list[str]] = {package: [] for package in packages}
     for name in sorted(files):
         for parent in PurePosixPath(name).parents:
             if str(parent) in own:
                 own[str(parent)].append(name)
                 break
+    return own
+
+
+def reached(
+    root: Path,
+    package: str,
+    names: list[str],
+    installed: dict[str, dict[str, Path]],
+    read: layout.Reader = Path.read_bytes,
+) -> dict[str, Path]:
+    """The other packages' headers that the sources among its own files reach. installed: each package's headers."""
+    sources = []
+    for name in names:
+        inside = PurePosixPath(name).relative_to(package)
+        if inside.suffix in SUFFIXES and not any(p.startswith(".") for p in inside.parts):
+            sources.append(root / name)
+    owned = {name: path for other in installed if other != package for name, path in installed[other].items()}
+    return layout.reached_headers(root, package, owned, read, sources)
+
+
+def fingerprints(root: Path, files: list[str], packages: list[str], release: str) -> dict[str, Prints]:
+    """Each package's fingerprints, by content."""
+    # both live only for this call: the files may be edited before the next one
+    read = functools.cache(lambda path: path.read_bytes())
+    content = functools.cache(lambda path: hashlib.sha256(read(path)).hexdigest())
+
+    own = package_files(files, packages)
     _each(content, [path for names in own.values() for name in names if not (path := root / name).is_symlink()])
     installed = {package: layout.installed_headers(root, package, read) for package in packages}
     tools = [content(TOOLS / name) for name in TOOL_FILES]
 
     prints = {}
     for package in packages:
-        parts, sources = [], []
+        parts = []
         for name in own[package]:
             path = root / name
             link = path.is_symlink()
             parts += [name, "link" if link else "file", os.readlink(path) if link else content(path)]
-            inside = PurePosixPath(name).relative_to(package)
-            if inside.suffix in SUFFIXES and not any(p.startswith(".") for p in inside.parts):
-                sources.append(path)
-        owned = {name: path for other in packages if other != package for name, path in installed[other].items()}
-        reached = layout.reached_headers(root, package, owned, read, sources)
+        found = reached(root, package, own[package], installed, read)
         mine = _digest(parts)
         exempt = build.EXEMPT.get(package, build.Exempt())
         everything = [mine, release, _flags(), exempt.flags, str(exempt.no_code), *tools]
-        everything += [part for name in sorted(reached) for part in (name, content(reached[name]))]
+        everything += [part for name in sorted(found) for part in (name, content(found[name]))]
         prints[package] = Prints(mine, _digest(everything))
     return prints

@@ -327,18 +327,19 @@ class Entry:                 # state.json: {"release": str, "packages": {name: E
     problem: str
     seconds: float
 
+def buildable(root: Path, packages: list[str]) -> list[str]                  # without SKIPPED; ValueError if two install one library
 def needs(root: Path, packages: list[str]) -> dict[str, set[str]]           # -l lines of its Makefile.am
 def in_order(graph: dict[str, set[str]]) -> list[str]                        # ValueError naming a loop
 def out_of_date(package: str, state: dict[str, Entry], prints: dict[str, Prints], links: dict[str, bool]) -> bool
 def planned(order: list[str], graph, state, prints) -> list[str]             # for --dry-run and the choice of macros
 def place(staged: Path, install: Path) -> list[str]
 def remove(install: Path, files: list[str]) -> None
-def shared_lock(path: Path, beat: float = 60, dead: float = 900, wait: float = 6 * 3600) -> ContextManager[None]
+def shared_lock(path: Path, beat: float = 60, dead: float = 900, wait: float = 6 * 3600) -> ContextManager[Callable[[], None]]   # check()
 def snapshot(install: Path, dest: Path) -> None
 def build_all(rundir: Path) -> int
 ```
 
-- [ ] **Step 1: Write the failing tests** (`build.build_package` replaced by one that writes a library and headers into the stage)
+- [x] **Step 1: Write the failing tests** (`build.build_package` replaced by one that writes a library and headers into the stage)
   - `test_nothing_changed_builds_nothing`; `test_cc_edit_builds_one_package`; `test_header_edit_builds_its_users`.
   - `test_failed_package`: its users build with `links == {failed: False}`; its headers are gone from the install; a second run builds
     neither again; once it builds, its users are rebuilt.
@@ -352,18 +353,19 @@ def build_all(rundir: Path) -> int
     at once don't both get it.
   - `test_loop_is_named`; `test_mixed`: `build.json`'s `mixed` lists a built package reaching a failed package's header that differs from
     the release's, and not one reaching an identical header.
-- [ ] **Step 2: Run; expect** FAIL.
-- [ ] **Step 3: Implement `build_all`** in this order: lock; `sync` the run's frozen copy into `F/cache/source`; fingerprints and plan; assertion
+- [x] **Step 2: Run; expect** FAIL.
+- [x] **Step 3: Implement `build_all`** in this order: lock; `sync` the run's frozen copy into `F/cache/source`; fingerprints and plan; assertion
   handler; for every planned package mark `unfinished`, remove its old files and copy its `layout.installed_headers` into the install;
   then build with two worker threads, a package starting when all it links are finished, longest remaining chain first;
   then canary and watcher; `snapshot`; `build.json`.
   - A package that becomes out of date only because something it links changed sides is picked up when its turn comes, though it
     wasn't planned.
   - A worker thread that fails with anything but `BuildError` stops the job (nonzero exit), leaving `unfinished` entries.
-  - Lock file: created with `O_CREAT | O_EXCL`, holding host, process and condor job id, touched every `beat` seconds. Take-over: rename
-    the dead file to a name of one's own first; whoever's rename works goes on to create the new one.
+  - Lock file: a finished file hard-linked into place, holding host, process, condor job id and a random token, touched every `beat`
+    seconds. It is dead when a waiter sees it unchanged for `dead` seconds of its own clock. Take-over: whoever creates
+    `lock.<token>.taken` (`O_EXCL`) checks that the lock is still the dead one, then replaces it. `check()` raises once the lock is lost.
   - Another release than `state.json`'s: remove `install/`, start from an empty state.
-- [ ] **Step 4: Run; expect** PASS. Stage.
+- [x] **Step 4: Run; expect** PASS. Stage.
 - [ ] **Step 5 (cluster, condor; tell Brent):** the first full build, about 1 h 40 min. Check: two packages failing at most (`g4jets` expected);
   a second build job builds nothing; touching one `.cc` builds one package. Record time and peak memory in `.superpowers/`.
 

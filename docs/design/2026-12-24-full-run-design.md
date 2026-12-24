@@ -144,6 +144,7 @@ Known build problems, handled by a short per-package exception list:
 |---|---|---|
 | `trackbase_historic`, `NodeDump` | the `vptr` check needs a library they don't link | built without that one check |
 | `g4dst` | "no checks" although its only source is empty | a library with no code is accepted |
+| `offline/QA/Calorimeters/caloTreeGen` | installs the same library as `offline/packages/caloTreeGen`, which the release builds | not built, and the report says so |
 | `g4jets` | stops on a CLHEP warning when `phhepmc` is in our install folder | release's copy, until a one-line coresoftware PR |
 
 ### Adding the checks from outside

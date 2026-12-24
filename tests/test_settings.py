@@ -42,6 +42,7 @@ def test_release_default_is_the_newest_ana(tmp_path):
     (tmp_path / "release" / "ana").symlink_to("release_ana/ana")
     assert settings.release(stack) == "ana.592"
     assert settings.release({**stack, "SPHENIX_RELEASE": "new.12"}) == "new.12"
+    assert settings.release({**stack, "SPHENIX_RELEASE": "ana"}) == "ana.592"  # the moving link is not a pin
 
 
 def test_stack_default_and_none(tmp_path):

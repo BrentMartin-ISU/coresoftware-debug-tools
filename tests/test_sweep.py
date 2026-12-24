@@ -581,8 +581,35 @@ def test_missing_release_warns_and_accept_writes_it(tmp_path, monkeypatch, capsy
     baseline = tmp_path / "b.json"
     baseline.write_text('{"version": 1, "hits": []}', encoding="utf-8")
     assert sweep.main(["--package", "pkg", "--accept", "--baseline", str(baseline)]) == 0
-    note = f"sweep: baseline {baseline} records no release; this run uses test-release (--accept records it)"
+    note = f"sweep: baseline {baseline} records no release; this run uses test-release (a full --accept records it)"
     assert capsys.readouterr().err.splitlines().count(note) == 1
     assert load(baseline) == (Counter(), "test-release")
     assert sweep.main(["--package", "pkg", "--baseline", str(baseline)]) == 0
     assert "release" not in capsys.readouterr().err
+
+
+def test_subset_accept_keeps_an_unknown_release(tmp_path, monkeypatch):
+    package(tmp_path, monkeypatch, MAKE, {"A.cc": []}, [])
+    baseline = tmp_path / "b.json"
+    row = '{"file": "pkg/B.cc", "check": "clang-analyzer-x", "message": "m", "count": 1}'
+    baseline.write_text(f'{{"version": 1, "hits": [{row}]}}', encoding="utf-8")
+    assert sweep.main(["--accept", "--baseline", str(baseline), "pkg/A.cc"]) == 0
+    assert load(baseline) == (Counter({("pkg/B.cc", "clang-analyzer-x", "m"): 1}), None)  # B.cc was not checked
+
+
+def test_subset_accept_records_the_release_of_a_new_or_matching_baseline(tmp_path, monkeypatch):
+    package(tmp_path, monkeypatch, MAKE, {"A.cc": []}, [])
+    baseline = tmp_path / "b.json"
+    for _ in ("new", "matching"):
+        assert sweep.main(["--accept", "--baseline", str(baseline), "pkg/A.cc"]) == 0
+        assert load(baseline) == (Counter(), "test-release")
+
+
+def test_list_packages_names_a_release_mismatch(tmp_path, monkeypatch, capsys):
+    package(tmp_path, monkeypatch, MAKE, {"A.cc": []}, [])
+    monkeypatch.setattr(sweep.compile_commands, "out_dir", lambda repo: tmp_path / "out")
+    save(sweep.baseline_path(tmp_path, "pkg"), Counter(), "ana.1")
+    assert sweep.main(["--package", "pkg"]) == 0
+    capsys.readouterr()
+    [row] = listing(tmp_path, monkeypatch, capsys)
+    assert "0 new since baseline (made with ana.1, this run used test-release), run 20" in row

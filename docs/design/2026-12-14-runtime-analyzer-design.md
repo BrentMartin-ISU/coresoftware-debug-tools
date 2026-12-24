@@ -51,9 +51,10 @@ merged with the static sweep, with both run in parallel.
 
 ## Constraints
 
-- The stack's compiler (GCC 14) and the release: `SPHENIX_RELEASE` in `config.local.toml` (read by
-  `settings.load_config()`) when set, otherwise the stack's newest `ana` release (resolved from the `release/ana`
-  link). Set it there for repeatable comparisons; an environment variable of that name does not pin the release.
+- The stack's compiler (GCC 14) and the release: `SPHENIX_RELEASE` in `config.local.toml` (or in the file
+  `CSDEBUG_CONFIG` names, which is then read instead) when set, otherwise the stack's newest `ana` release (resolved
+  from the `release/ana` link). Set it there, by number, for repeatable comparisons; an environment variable of that
+  name does not pin the release.
 - Python standard library only.
 - The fast suite (`-m "not stack"`, what CI runs) covers everything that doesn't need the cluster: the parsing,
   grouping, the setup check's messages and the chain files. It uses recorded report text.
@@ -203,7 +204,8 @@ The static sweep's findings already use the same record, which is what makes the
    is expected, not evidence the chain is clean. **Later found (2026-12-14): that run, and the first `jets` run, had no
    checks in the packages at all.** The stack's `config.site` overwrote the pass's `CXXFLAGS` and `LDFLAGS`, so only
    the canary (built apart) was instrumented. Fixed: the pass writes its own site file, and every installed library is
-   checked for UBSan's handlers. Both runs need redoing. Finding them needs new passes and chains (see "Next" below).
+   checked for UBSan's handlers. Both chains have been rerun since, `jets` on 2026-12-14 (see "Next" below) and
+   `kfp` on 2026-12-21. Finding the bugs above needs new passes and chains (see "Next" below).
 
 ### 9. Tests
 

@@ -37,8 +37,8 @@ def load_config(path: Path | None = None) -> dict[str, str]:
 
 def release(config: dict[str, str]) -> str:
     """SPHENIX_RELEASE when set (a pin), else the stack's newest ana release, by number (ana.592) so that results
-    name it; plain "ana" when the link can't be read."""
-    if pinned := config.get("SPHENIX_RELEASE"):
+    name it; plain "ana" when the link can't be read. SPHENIX_RELEASE = "ana" is that moving link, not a pin."""
+    if (pinned := config.get("SPHENIX_RELEASE")) and pinned != NEWEST_ANA:
         return pinned
     stack = config.get("STACK") or DEFAULT_STACK
     newest = Path(os.path.realpath(f"{stack.rstrip('/')}/release/{NEWEST_ANA}")).name

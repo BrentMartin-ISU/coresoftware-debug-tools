@@ -15,8 +15,8 @@ Every full run (no files named) also writes <baseline>.last.json beside the base
 finding (csdebug/finding.py, its paths as the evidence) beside the run's own fields.
 --accept stores this run's hits as the baseline; it refuses when a file failed to compile. The baseline is never
 changed otherwise. It records the release it was made with: a run with another release warns, and --accept is then
-refused before the analysis (a baseline that records none is accepted into, and gets one). Exit 0 when the sweep ran
-(whatever it found), 2 when it could not.
+refused before the analysis (a baseline that records none is accepted into, and a full run gives it one). Exit 0 when
+the sweep ran (whatever it found), 2 when it could not.
 """
 
 import argparse
@@ -83,7 +83,7 @@ def accept(baseline: Counter[Key], current: Counter[Key], checked: set[str] | No
 
 class Baseline(NamedTuple):
     hits: Counter[Key]
-    release: str | None  # None: made before baselines recorded it
+    release: str | None  # None: unknown, some hits are from before baselines recorded it
 
 
 def load(path: Path) -> Baseline | None:
@@ -120,9 +120,9 @@ def _write(path: Path, data: dict) -> None:
         raise RuntimeError(f"cannot write {path}: {e.strerror or e}") from None
 
 
-def save(path: Path, hits: Counter[Key], release: str) -> None:
+def save(path: Path, hits: Counter[Key], release: str | None) -> None:
     rows = [{"file": f, "check": c, "message": m, "count": n} for (f, c, m), n in sorted(hits.items())]
-    _write(path, {"version": 1, "release": release, "hits": rows})
+    _write(path, {"version": 1} | ({"release": release} if release else {}) | {"hits": rows})
 
 
 def summary(d: Diff, accepted: int, failed: int, seconds: float) -> str:
@@ -206,7 +206,8 @@ def _check_release(path: Path, baseline: Baseline | None, release: str, acceptin
     old = baseline.release
     if old is None:
         print(
-            f"sweep: baseline {path} records no release; this run uses {release} (--accept records it)", file=sys.stderr
+            f"sweep: baseline {path} records no release; this run uses {release} (a full --accept records it)",
+            file=sys.stderr,
         )
     elif old != release:
         print(
@@ -286,15 +287,18 @@ def status(repo: Path, package: str) -> str:
         files, failed, not_built, finished = run_["files"], run_["failed"], run_["not_built"], run_["finished"]
     except (OSError, ValueError, KeyError, TypeError):
         return f"{package}  last run unreadable ({path})"
+    releases = ""
     try:
         hits = Counter({k[1:]: n for k, n in found.items()})  # the baseline's keys: (file, checks, message)
         baseline = load(baseline_path(repo, package))
         new = sum((hits - (baseline.hits if baseline else Counter())).values())
+        if baseline and baseline.release and baseline.release != (used := run_.get("release")):
+            releases = f" (made with {baseline.release}, this run used {used})"
     except RuntimeError:
         new = "?"  # the baseline is unreadable; the sweep itself names it
     line = (
         f"{package}  {len(files)} files, {len(failed)} failed, {len(not_built)} not built, "
-        f"{sum(hits.values())} hits, {new} new since baseline, run {finished}"
+        f"{sum(hits.values())} hits, {new} new since baseline{releases}, run {finished}"
     )
     from csdebug import audit, cases  # here, not at the top: audit and cases import this module
 
@@ -397,7 +401,8 @@ def run(argv: list[str]) -> int:
                 f"not accepting: {', '.join(sorted(failed_built))} failed to compile, their hits are unknown"
             )
         hits = accept(old, current, checked)
-        save(path, hits, release)
+        # a subset run keeps the other files' hits unchecked: their unknown release stays unknown
+        save(path, hits, release if checked is None or baseline is None else baseline.release)
         print(f"sweep: accepted {sum(hits.values())} hits into {path}", file=sys.stderr)
     return 0
 

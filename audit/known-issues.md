@@ -79,14 +79,15 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
   environment, so every package was built without `-fsanitize=undefined` (0 `__ubsan` symbols); only the canary, built
   apart, had the checks, so "canary reported" and "library: ours" held for a run that checked nothing. Fix: the pass
   writes `<pass folder>/config.site` (the stack's, then its own flags) and points `CONFIG_SITE` at it, and each
-  installed library must call `__ubsan_handle_*` or the build stops. Runs before this fix need redoing. Watch: the
+  installed library must call `__ubsan_handle_*` or the build stops. Runs before this fix say nothing about the
+  packages; both chains have been rerun since. Watch: the
   packages build with `-Werror`, and `-O1` with UBSan may warn where `-O2` didn't.
 
 ## Runtime analyzer: the recoverable assertions (`csdebug_assert.h`, 2026-12-14)
 
 UBSan can't see a `std::array` or `std::vector` read one past the end through `operator[]` (its `bounds` check
-allows index `size()` when only a reference is taken; checked with the stack's GCC 14.2 on a small program; a `jets`
-chain run can't confirm it until the packages really carry the checks, see the `config.site` entry above). Plain `-D_GLIBCXX_ASSERTIONS`
+allows index `size()` when only a reference is taken; checked with the stack's GCC 14.2 on a small program; the
+`jets` rerun of 2026-12-14, with the checks really in the package, agrees). Plain `-D_GLIBCXX_ASSERTIONS`
 sees it but aborts at the first failure. The ubsan pass now carries the assertions in a form that reports and goes
 on (see the design, "Next" item 1). Open:
 

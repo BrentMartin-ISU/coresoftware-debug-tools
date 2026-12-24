@@ -42,7 +42,7 @@ Two uses: the whole set after a major change, and a small set (the changed packa
 | Fact | Number |
 |---|---|
 | Packages with a build | 138 |
-| Macro files that use Fun4All | 119, about 14 of them without an entry function named after the file (helpers, or not runnable as they are) |
+| Macro files that use Fun4All | 119, 6 of them without a function named after the file (4 helpers, 2 with another name) |
 | Packages whose modules some macro creates | 79 |
 | Macros needed to reach those 79 | 22; `Fun4All_G4_sPHENIX.C` alone up to 45 |
 | Packages with modules that no macro creates | 32 |

@@ -46,6 +46,18 @@ presentation's `StreakSidebandFilter.cc:83` bug, an out-of-range read of the tow
   run. `root://` (remote) entries go to the input manager unchecked. A list entry that is a local file needs an
   absolute path too (the macro runs in its own folder). A failed `End()` also exits 1.
 
+## full
+
+`macros.toml`: not a chain but the table of the full run (`docs/design/2026-12-24-full-run-design.md`): the macros
+repository's commit, the runs whose files are used, and one `[[macro]]` entry per macro, run unedited.
+
+- **Add a macro:** a person reads it first, at the pinned commit: what it reads, what it writes and which shell commands
+  it runs. The tool's text check for writes outside the job's folder is not a wall.
+- Then add an entry; the comment at the top of the file lists its keys. Arguments go by parameter name; the rest keep
+  the macro's defaults. A file type needs a production tag in the run (`raw:` types need none).
+- A macro that may write outside the job's folder is refused until its arguments point it elsewhere or `reviewed` says
+  why it is safe. One that can't run as it is gets only `path` and `skip`.
+
 ## Adding a chain
 
 Make `chains/<name>/` with a `chain.toml` and the macro, and copy both `csdebug` blocks into the macro.

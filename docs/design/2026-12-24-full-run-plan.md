@@ -399,7 +399,7 @@ args = { nEvents = "{events}", fname = "{file:DST_CALOFITTING}" }
   **Arguments go by parameter name.** Parameters the entry doesn't name keep the macro's own default, written out only up to the last
   named one. So an argument added in the middle upstream can't take another's value, and a renamed one is refused.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 TEXT = '''int Fun4All_X(  // comment, with a comma
@@ -425,7 +425,7 @@ def test_arguments_fill_the_gap():
     `gSystem->Exec`, `popen` or an absolute default output folder without `reviewed`.
   - `test_load_table_refuses`: an unknown key, a macro listed twice, an `input` that isn't in `runs`, a `commit` that isn't 40 hex digits.
   - `test_the_committed_table_loads`.
-- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement.** **Step 4: Run; expect** PASS. Stage.
+- [x] **Step 2: Run; expect** FAIL. **Step 3: Implement.** **Step 4: Run; expect** PASS. Stage.
 
 ### Task 7: Inputs
 

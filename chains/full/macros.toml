@@ -1,0 +1,32 @@
+# The macros `csdebug full run` knows, from sPHENIX-Collaboration/macros at `commit`. Read a macro before adding it.
+# An entry holds: path; args (by parameter name: a value, "{events}", "{file:TYPE}" or "{list:TYPE}"); input (a run
+# below); events (a number, or "macro" when the macro fixes its own); hours; memory_mib; lists (file name = TYPE);
+# main (run it when a library it loads changes); reviewed (why it is safe to run); skip (why it is not run).
+commit = "ecc82eed0b922809b516ab396b2e38a2d7ecaf77"
+
+[runs.pp]
+number = 79513
+tags = {}
+
+[runs.auau]
+number = 75391
+tags = { DST_CALOFITTING = "pro001_pcdb001_v001" }
+
+[runs.auau-triggered]
+number = 68114
+tags = {}
+
+[runs.raw]
+number = 80568
+tags = {}
+
+[[macro]]
+path = "JetProduction/Fun4All_JetSkimmedProductionYear3.C"
+main = true
+input = "auau"
+args = { nEvents = "{events}", fname = "{file:DST_CALOFITTING}" }
+
+[[macro]]
+path = "detectors/sPHENIX/Fun4All_G4_sPHENIX.C"
+main = true
+args = { nEvents = "{events}" }

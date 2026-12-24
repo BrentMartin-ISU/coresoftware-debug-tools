@@ -1,7 +1,8 @@
 # Full run: the runtime analyzer over all of coresoftware
 
 **Status (2026-12-24): design approved by Brent, not built.** Items marked *(call)* were settled while writing and
-approved with it. Design exam done the same day; what it changed is marked *(exam)*.
+approved with it. Design exam done the same day; what it changed is marked *(exam)*. Changed later that day, by Brent: macros share
+condor jobs, marked *(grouped)*.
 
 ## Why
 
@@ -15,7 +16,8 @@ Two uses: the whole set after a major change, and a small set (the changed packa
 
 - Build once, then rebuild only the packages that are out of date.
 - Run the macros **unedited**, from a pinned copy of `sPHENIX-Collaboration/macros`.
-- One condor job per macro. A macro that fails, hangs or runs out of memory costs only itself.
+- Few condor jobs of useful length: macros run in groups, one after another *(grouped)*. A macro that fails, hangs or runs out of
+  memory still costs only itself.
 - One report: each bug once, with the macros that hit it.
 - Say plainly what was *not* covered: macros that didn't run, packages nothing reached.
 - Every result is tied to the exact build, macro commit, release and input that made it.
@@ -56,7 +58,7 @@ them with what really ran.
 
 ## Approaches considered
 
-1. **A build cache, then one condor job per unedited macro (picked).** Failures stay separate, macros run at the same time,
+1. **A build cache, then unedited macros in condor jobs (picked).** Failures stay separate, groups run at the same time,
    nothing to re-merge when the macros repository changes. Cost: the checks must be added from outside, which
    needs a trial (step 1).
 2. **An edited copy of each macro, as `chains/` does now.** Known to work. But over a hundred copies would drift from the
@@ -71,11 +73,11 @@ csdebug full run            on the node: check the setup, inputs and what is out
    |
    +-- build job            rebuild the out-of-date packages, two at a time; save a snapshot
    |      |
-   |      +-- macro job     Fun4All_G4_sPHENIX.C
-   |      +-- macro job     Fun4All_JetSkimmedProductionYear3.C
-   |      +-- ...           one per macro, all using that snapshot
+   |      +-- macro job     about an hour of macros, one after another
+   |      +-- macro job     the next hour's worth
+   |      +-- ...           all using that snapshot
    |      |
-   +-- report job           merge, also when some macros failed
+   +-- report               merge, on the submitting node, also when some macros failed
 ```
 
 Condor's own DAGMan does the ordering, so there is no scheduler of ours. All code is Python, standard library only.
@@ -87,8 +89,8 @@ Condor's own DAGMan does the ordering, so there is no scheduler of ours. All cod
 | `csdebug full run` | the whole set |
 | `csdebug full run --changed` | packages whose own files changed since the last full run, and the macros that use them |
 | `csdebug full run --package P` / `--macro M` | the same for named packages, or just these macros (repeatable) |
-| `csdebug full run --dry-run` | prints what it would build and run; submits nothing |
-| `csdebug full report [RUN]` | the merged report; before the end it says how many jobs are still to come |
+| `csdebug full run --dry-run` | prints what it would build and run, and in how many condor jobs; submits nothing |
+| `csdebug full report [RUN]` | the merged report; before the end it says how many macros are still to come |
 
 `csdebug runtime` stays as it is: the tool for one chain on the node.
 
@@ -215,11 +217,22 @@ events = 100          # optional, as are time and memory limits
   the trial tries both. **100 is not proven enough** *(exam)*: step 4 runs three macros at 100 and at 1000. If 1000 finds anything
   more, the default goes up.
 - Limits *(call)*: 2 hours and 8 GB to start. Each job records its peak memory, and later limits come from that.
+- **Grouping** *(grouped)*. One job per macro would load the condor server with many short jobs: the first trial macro took under two
+  minutes. So a job runs several macros one after another, up to about an hour of expected time. The expected time is what the
+  macro took in its last run, or 15 minutes when it never ran: the 22 macros start as about 6 jobs. Macros with
+  similar memory limits share a job, since the job must ask for the largest.
+- Inside a job each macro keeps its own process, time limit, memory limit, scratch folder and result, written as soon as it ends. A
+  crash therefore doesn't touch the next macro.
+- A job lasts at most 8 hours, and starts a macro only if that macro's full time limit still fits.
+- `full run` prints the number of jobs before it submits. At most 10 run at once.
+- **No other small jobs** *(grouped)*. The report is merged on the submitting node, which takes seconds. When nothing is out of date
+  there is no build job either: the node makes the snapshot.
 - The first job tests that a worker can read the snapshot and inputs and write to `out/`.
-- The macro works in the job's own scratch space. Only the findings, the watcher's file and the logs come back.
+- Each macro works in its own folder in the job's scratch space. Only the findings, the watcher's file and the logs come back.
 - `root.log` and the check logs are capped at 64 MiB each: the start and the end are kept, and the report says when
   something was cut. Condor's disk limit stops anything worse.
-- No automatic retry, except once when condor itself lost the job.
+- One automatic retry, when condor lost the job or its 8 hours ran out. It runs only the macros without a result, those already
+  started once last, so one that kills the job can't block the others.
 
 ### The report
 
@@ -267,7 +280,7 @@ numbers may be public.
    watcher's file is complete despite `gSystem->Exit`, and the module list matches what the macro registered. If it
    fails, the tool inserts the blocks into a temporary copy instead; the rest of the design stands.
 2. The build cache, tried by changing one package.
-3. One macro through condor from start to end, then the merged report.
+3. One macro through condor from start to end, then the merged report. Then two short ones in one job.
 4. The 22 macros that reach the most packages, simulation first, and the 100 against 1000 events check.
 5. The remaining macros, a few at a time.
 
@@ -278,7 +291,8 @@ Each step is useful by itself, and Brent sees the results before the next.
 - The jet bug at `StreakSidebandFilter.cc:83` is found by an unedited macro, in a checkout that still has it.
 - Editing the checkout during a run changes nothing in that run.
 - A second run with nothing changed builds nothing. A change to one package's `.cc` rebuilds that package only.
-- A job killed in the middle, an empty input list and a missing canary each show up in the report as what they are.
+- A job killed in the middle, an empty input list and a missing canary each show up in the report as what they are. The macros that
+  job had finished keep their results.
 - Every one of the 22 macros has a status and a reason.
 - Editing one inline function in a shared header runs macros for the packages rebuilt because of it, and the report names
   the rest.

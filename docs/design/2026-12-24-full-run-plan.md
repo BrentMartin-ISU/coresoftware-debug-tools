@@ -3,11 +3,11 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `csdebug full run` builds all of coresoftware with the runtime checks once, keeps it up to date, runs unedited
-macros from `sPHENIX-Collaboration/macros` as one condor job each, and merges everything into one report.
+macros from `sPHENIX-Collaboration/macros` in a few condor jobs, several macros in each, and merges everything into one report.
 
 **Architecture:** a new package, `csdebug/full/`, on top of `csdebug/runtime/`. A build job updates one cache and hard-links a
-snapshot; each macro job runs from the snapshot, with a small Fun4All module (the watcher) recording what happened; a last
-job merges. DAGMan orders them.
+snapshot; each macro job runs a group of macros from the snapshot, one after another, with a small Fun4All module (the watcher)
+recording what happened; the submitting node merges. DAGMan orders them.
 
 **Tech Stack:** Python 3.12+ standard library, pytest, GCC 14 and ROOT 6.32 from the stack, HTCondor 25 with DAGMan, `isql`.
 
@@ -40,12 +40,16 @@ job merges. DAGMan orders them.
   | `F/cache/state.json`, `F/cache/lock` | what is built; who is building |
   | `F/snapshots/<run>/install/`, `F/snapshots/<run>/build.json` | hard links to the install; what it holds |
   | `F/runs/<run>/` | `source/` (frozen copy), `run.json`, `jobs/<name>.json`, `results/<name>/`, `report.md`, `findings.json` |
-  | `F/inputs.json`, `F/history.json`, `F/last-full` | file lists found; which macro ran which package; the last full run's id |
+  | `F/inputs.json`, `F/history.json`, `F/last-full` | file lists found; which macro ran which package, and how long it took; the last full run's id |
   | `settings.ROOT/"out"/"macros"/<commit>/` | the macros repository at the pinned commit, never changed |
 
 - `<run>` is the UTC time, `%Y%m%dT%H%M%SZ`.
 - Defaults: 100 events for data, 5 for simulation; 2 hours; 8192 MiB; logs capped at 64 MiB each, start and end kept. Build job:
   4 cores, 12 GB, 6 hours, two packages at a time, `make -j2`.
+- **Few condor jobs, never many short ones.** Macros are grouped to about 3600 s of expected time a job (900 s for one that never
+  ran), at most 8 hours a job and 10 jobs at once. No condor job for the report, nor for a build with nothing to do. Every
+  submission needs Brent's yes when it is more than one small job.
+- The site rejects a submission whose `log` isn't under `/tmp/`.
 - Check flags stay those of `csdebug/runtime/build.py`.
 - Status words, exactly:
   - macro: `ran`, `cut short`, `stopped early`, `failed`, `no events`, `not checked`, `no input`, `skipped`, `not set up`, `lost`;
@@ -55,7 +59,8 @@ job merges. DAGMan orders them.
 
 ## Review Focus
 
-1. **A job condor removes or loses writes no result.** The report must list it as `lost`, never leave it out (Task 9).
+1. **A job condor removes or loses leaves macros without a result.** The retry runs only those (Task 8); the report lists any still
+   without one as `lost`, never leaves them out (Task 9).
 2. **A macro prints a cut-off last line or dies mid-write.** The watcher's file is replaced whole each time, and a bad last line
    is skipped (Task 1).
 3. **A package that fails after its headers were installed** must not leave them: its users would mix our headers with the
@@ -442,7 +447,8 @@ def test_arguments_fill_the_gap():
 
 ### Task 8: Choose, prepare, submit
 
-**Files:** Create `csdebug/full/submit.py`. Modify `csdebug/full/__init__.py` (`run`). Test: `tests/test_full_submit.py`.
+**Files:** Create `csdebug/full/submit.py`. Modify `csdebug/full/__init__.py` (`run`; `job` takes several specs), `csdebug/full/job.py`
+(`run_jobs`). Test: `tests/test_full_submit.py`, `tests/test_full_job.py`.
 
 **Interfaces:**
 - Consumes: Tasks 2 and 4 to 7.
@@ -456,21 +462,34 @@ class Choice(NamedTuple):
 
 def cover(packages: set[str], ran: dict[str, set[str]]) -> list[str]         # greedy; ties by name
 def choose(changed: set[str], rebuilt: set[str], modules: set[str], history: dict[str, dict[str, list[str]]], main: set[str]) -> Choice
-def dag(macros: list[str]) -> str
-def submit_files(rundir: Path, python: str, env: Mapping[str, str], specs: list[JobSpec]) -> dict[str, str]    # file name -> text
+def groups(specs: list[JobSpec], took: dict[str, float], target: float = 3600, unknown: float = 900) -> list[list[JobSpec]]
+def dag(jobs: list[str], build: bool, report: str) -> str      # job names; whether there is a build job; the report's command
+def submit_files(rundir: Path, python: str, env: Mapping[str, str], jobs: dict[str, list[JobSpec]], build: bool) -> dict[str, str]    # file name -> text
+
+# job.py
+def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when every spec has a result.json
 ```
-  `history.json`: `{macro: {"ran": [packages], "loaded": [packages]}}`. `run.json`: `{"id", "whole", "commit", "dirty", "release", "macros_commit",
+  Jobs are named `macros-01`, `macros-02`, ... and run `csdebug full job SPEC.json...`.
+  `history.json`: `{macro: {"ran": [packages], "loaded": [packages], "seconds": last time taken}}`. `run.json`: `{"id", "whole", "commit", "dirty", "release", "macros_commit",
   "submitted": [names], "not_submitted": {path: {"status", "reason"}}, "not_run", "unreached"}`.
 
 - [ ] **Step 1: Write the failing tests**
   - `test_choose`: a changed package with modules picks every macro that ran it; a changed library only the `main` macros that loaded it;
     packages rebuilt only through a header the smallest cover; the rest is in `not_run` and `unreached`.
   - `test_shared_header_edit`: `trackbase` changed (a library), `tpc` rebuilt; macro M, not `main`, is the only one that ran `tpc`: M is run.
-  - `test_dag`: `build` is the parent of every macro; `FINAL report report.sub`; `RETRY <name> 1` for macros and none for `build`.
+  - `test_groups`: 22 specs that never ran make 6 jobs, none over 4 macros; 30 that took 110 s make one job; one that took 5000 s is
+    alone; every spec is in exactly one job; specs of 4096 and 16384 MiB don't share a job when each limit fills jobs of its own.
+  - `test_dag`: `build` is the parent of every macro job, and is absent with `build=False`; `RETRY <job> 1` for macro jobs and none for
+    `build`; the final node is `NOOP` with the report as its `SCRIPT POST`, so no job is submitted for it.
+  - `test_run_jobs` (`run_job` replaced): a spec with a `result.json` is skipped; one with a `started` file and no result goes last; one
+    raising an exception doesn't stop the next, and the exit code is then 1; one whose `seconds` no longer fit the budget isn't
+    started, exit 1; the first one always starts, even when its `seconds` exceed the budget.
   - `test_submit_files`: `getenv = False`; the environment holds `HOME` and the submitter's `LD_LIBRARY_PATH` (the clone's Python doesn't
-    start without it) and no `PYTHONPATH`; `should_transfer_files = NO`; the macro's memory request is `memory_mib + 512`, its
-    `allowed_job_duration` is `seconds + 1800`; the build asks for 4 cores, 12 GB and 21600 s.
-  - `test_dry_run_submits_nothing`: prints packages and macros; no `condor_submit_dag`, no run folder.
+    start without it) and no `PYTHONPATH`; `should_transfer_files = NO`; a macro job's memory request is the largest
+    `memory_mib` in it plus 512, its `allowed_job_duration` is 8 hours, or its longest `seconds` if more, plus 1800 s; every `log` is
+    under `/tmp/`; the build asks for 4 cores, 12 GB and 21600 s.
+  - `test_dry_run_submits_nothing`: prints packages, macros and `condor: 1 build job, 6 macro jobs`; no `condor_submit_dag`, no run folder.
+  - `test_nothing_to_build`: with nothing out of date, `build_all` runs on the node and the DAG has no build job.
   - `test_not_submitted`: no entry gives `not set up`, `skip` gives `skipped`, a problem of `table.problem` `skipped` with it, an
     unreadable file `no input`; none is submitted, all are in `run.json`.
   - `test_changed_without_a_full_run`: exit 2, one line saying to run the whole set first.
@@ -478,8 +497,13 @@ def submit_files(rundir: Path, python: str, env: Mapping[str, str], specs: list[
 - [ ] **Step 3: Implement `csdebug full run [--changed] [--package P] [--macro M] [--release R] [--dry-run]`.** Off the cluster: `setup.setup_problems`, exit 2.
   The macros copy is made once: `git clone` into `<commit>.part`, `git checkout <commit>`, rename. Release: `--release`, else
   `state.json`'s, else `stack.release()`. `changed` compares `own` with the last full run's `build.json`. A condor submit failure exits 2
-  and says the run folder that was left.
+  and says the run folder that was left. `condor_submit_dag -maxjobs 10`.
+  - `groups`: sort by `memory_mib`, then longest first, then name; start a new job when the next macro would pass the target.
+  - `run_jobs` writes `results/<name>/started` before each macro. The budget counts from its own start.
 - [ ] **Step 4: Run; expect** PASS. Stage.
+- [ ] **Step 5 (cluster; tell Brent):** with one trivial job in a DAG: does the site accept DAGMan's own node log, or must it be moved to
+  `/tmp/` too; does the `NOOP` node's script run on the node and does the clone's Python start in it. If not, `csdebug full report`
+  is run by hand instead.
 
 ### Task 9: The report
 
@@ -495,8 +519,8 @@ def submit_files(rundir: Path, python: str, env: Mapping[str, str], specs: list[
   - `test_same_finding_in_two_macros_is_one`: with both macros and their counts; order: new first, then by package.
   - `test_first_line`: `ran 2 of 5 macros, 3 of 7 packages; 4 findings without a verdict, 1 of them new`. A finding with a `real`,
     `false-alarm` or `unsure` verdict in `audit/` isn't counted; a draft still is.
-  - `test_lost`: a submitted macro without `result.json` is `lost` in the final report; `csdebug full report` before the end instead says
-    `2 of 3 jobs still to come`.
+  - `test_lost`: a submitted macro without `result.json` is `lost` in the final report, also when others of its job have one; `csdebug full report`
+    before the end instead says `2 of 3 macros still to come`.
   - `test_failed_build`: no `build.json`: the report says the build failed, names the packages left `unfinished`, and claims nothing else.
   - `test_package_status`: the best status over all macros with status `ran`, in the order of Global Constraints; one seen
     only in a macro that didn't end as `ran` says which.
@@ -507,18 +531,18 @@ def submit_files(rundir: Path, python: str, env: Mapping[str, str], specs: list[
     finding without an entry, and a second time adds nothing; a finding outside every package is listed, not written.
   - `test_old_snapshots`: the report ends by naming the snapshots no kept run uses; nothing is deleted.
   - `test_last_full`: only a run with `whole` moves `last-full`; every report updates `history.json` for its macros and keeps the others.
-- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement.** The report job exits 0 when the report was written. **Step 4: Run; expect** PASS. Stage.
+- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement.** `report` exits 0 when the report was written. **Step 4: Run; expect** PASS. Stage.
 
 ### Task 10: The 22 macros
 
 **Files:** Modify `chains/full/macros.toml`. Test: `test_the_committed_table_loads` covers the format.
 
 - [ ] **Step 1 (cluster, condor; tell Brent):** `csdebug full run --macro JetProduction/Fun4All_JetSkimmedProductionYear3.C` from start to end.
-  Check that the report has the jet bug, or that the trial showed why not. Then kill one macro job by hand: it must read `lost` or
-  `stopped early`.
+  Check that the report has the jet bug, or that the trial showed why not. Then two short macros in one job; remove that job
+  and its retry by hand during the second macro: the first keeps its result, the second reads `lost`.
 - [ ] **Step 2:** write the other 21 entries, a few at a time, from the list in `.superpowers/full-run/cov.txt`. Read each macro for what it writes
   and which collisions it is for before its entry. `--dry-run` accepts every entry or it has a `skip` reason.
-- [ ] **Step 3 (cluster, condor; tell Brent):** run the 22. Then three of them at 1000 events (one jet, one tracking, one calorimeter); if any finding is
+- [ ] **Step 3 (cluster, condor; ask Brent first, with the job count from `--dry-run`):** run the 22. Then three of them at 1000 events (one jet, one tracking, one calorimeter); if any finding is
   new, raise the default and note it in the design.
 - [ ] **Step 4:** Brent judges the findings in `audit/`, with the time spent noted, against the limits in the design (1 new real bug within 5 hours;
   stop at none and over 95% false after one round of noise fixes).

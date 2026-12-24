@@ -189,7 +189,7 @@ def test_run_job_writes_a_result(tmp_path, monkeypatch):
     assert got["packages"] == {"pkg": "ran", "bad": "did not build"}
     (finding,) = got["findings"]
     assert (finding["file"], finding["line"]) == ("pkg/A.cc", 4)
-    assert got["rows"] == [{"count": 1, "modules": [], "suspect": True}]
+    assert got["rows"] == [{"count": 1, "modules": [], "suspect": True, "lines": [4]}]
     assert got["capped"] is False and got["cut"] is False and got["seconds"] >= 0
     start = str(Path(job.__file__).parents[1] / "runtime" / "start.C")
     assert seen["command"] == ["root.exe", "-b", "-q", start, f'{spec.macro}(100, "x")']
@@ -220,6 +220,33 @@ def test_missing_root_is_a_result(tmp_path, monkeypatch):
     got = _result(tmp_path)
     assert got["status"] == "failed" and "root.exe" in got["reason"]
     assert not any(scratch.iterdir())
+
+
+def test_unnamed_frames_are_looked_up(tmp_path, monkeypatch):
+    spec = _spec(tmp_path)
+    _stack(monkeypatch, tmp_path)
+
+    def fake(command, cwd, env, log, seconds, memory_mib):
+        log.write_text("")
+        (cwd / "ubsan.assert").write_text(
+            "/gcc/array:208:1: runtime error: libstdc++ assertion 'n' failed in f()\n"
+            "    #0 0x7f01 in <null> (/s/libpkg.so+0x20)\n"
+        )
+        return job.Ended(0, "", 1)
+
+    def look_up(texts, env):
+        assert env["R"] == "ana.1" and "CSDEBUG_CANARY" not in env  # the stack's own: addr2line runs unwatched
+        line = f"in Mine::process_event(Node*) {tmp_path}/compiled/pkg/A.cc:7"
+        return [t.replace("in <null> (/s/libpkg.so+0x20)", line) for t in texts], ["no line numbers for libx.so: why"]
+
+    monkeypatch.setattr(job, "guarded", fake)
+    monkeypatch.setattr(job, "named", look_up)
+    assert job.run_job(spec) == 0
+    got = _result(tmp_path)
+    assert [(f["file"], f["line"]) for f in got["findings"]] == [("pkg/A.cc", 7)]
+    assert got["rows"][0]["modules"] == ["Mine"]
+    assert got["reason"].endswith("; no line numbers for libx.so: why")
+    assert "<null>" in (tmp_path / "out" / "ubsan.assert").read_text()  # the log itself stays as written
 
 
 @pytest.mark.parametrize("broken", ["build.json", "stack"])

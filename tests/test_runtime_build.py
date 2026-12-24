@@ -34,13 +34,13 @@ def test_assertions_cxx_only_and_linked(tmp_path):
     assert out["LIBS"] == "-lcsdebug_assert -lm"
 
 
-def test_config_site_carries_the_flags(tmp_path):
+def test_site_file_carries_the_flags(tmp_path):
     # the stack's CONFIG_SITE sets CXXFLAGS and LDFLAGS outright, overwriting the environment's: the pass's own site
     # file reads the stack's first, then adds the pass's flags, and the build points CONFIG_SITE at it
     stack_site = "/cvmfs/x/core/etc/config.site"
-    out = build.build_env({"CONFIG_SITE": stack_site}, tmp_path / "install")
-    assert out["CONFIG_SITE"] == str(tmp_path / build.SITE_FILE)
-    site = build.write_site(tmp_path, {"CONFIG_SITE": stack_site}).read_text()
+    out = build.build_env({"CONFIG_SITE": stack_site}, tmp_path / "install", "p/q")
+    assert out["CONFIG_SITE"] == str(tmp_path / "sites" / "p_q.site")
+    site = build.write_site(tmp_path, {"CONFIG_SITE": stack_site}, "p/q").read_text()
     lines = site.splitlines()
     sourced = next(i for i, line in enumerate(lines) if stack_site in line)
     cxx = next(i for i, line in enumerate(lines) if line.startswith("CXXFLAGS="))
@@ -50,10 +50,12 @@ def test_config_site_carries_the_flags(tmp_path):
     assert "-include" not in next(line for line in lines if line.startswith("CFLAGS="))
 
 
-def test_config_site_never_reads_itself(tmp_path):
-    site = build.write_site(tmp_path, {"CONFIG_SITE": str(tmp_path / build.SITE_FILE)})
-    assert ". " not in site.read_text()  # a second build_package call must not make it source itself
-    assert "CXXFLAGS=" in build.write_site(tmp_path, {}).read_text()  # no stack site: the pass's flags alone
+def test_site_file_never_reads_itself(tmp_path):
+    own = tmp_path / "sites" / "a.site"
+    for package in ("a", "b"):  # its own, or another package's with that one's exceptions
+        site = build.write_site(tmp_path, {"CONFIG_SITE": str(own)}, package)
+        assert ". " not in site.read_text()  # a second build_package call must not make it source itself
+    assert "CXXFLAGS=" in build.write_site(tmp_path, {}, "a").read_text()  # no stack site: the pass's flags alone
 
 
 def test_has_ubsan():
@@ -164,11 +166,11 @@ def test_interrupt_stops_the_whole_step(tmp_path):
 
 @pytest.mark.parametrize("bad", ['a"b', "a$b", "a`b", "a\\b", "a\nb"])
 def test_site_refuses_shell_text_in_paths(tmp_path, bad):
-    # config.site is shell source: a path is written inside double quotes, so these would change what it runs
-    with pytest.raises(build.BuildError, match="config.site"):
-        build.write_site(tmp_path / bad, {})
-    with pytest.raises(build.BuildError, match="config.site"):
-        build.write_site(tmp_path, {"CONFIG_SITE": f"/x/{bad}/config.site"})
+    # a site file is shell source: a path is written inside double quotes, so these would change what it runs
+    with pytest.raises(build.BuildError, match="site file"):
+        build.write_site(tmp_path / bad, {}, "a")
+    with pytest.raises(build.BuildError, match="site file"):
+        build.write_site(tmp_path, {"CONFIG_SITE": f"/x/{bad}/config.site"}, "a")
 
 
 def _producers(*flags: str) -> str:
@@ -205,3 +207,72 @@ def test_check_instrumented_accepts_flags_in_debug_info(tmp_path, monkeypatch):
         build.check_instrumented(tmp_path, "p", tmp_path, {})
     out["nm"] = "U __ubsan_handle_x\n"  # the handler stays the first proof
     build.check_instrumented(tmp_path, "p", tmp_path, {})
+
+
+VPTR_OFF = "-fno-sanitize=vptr"
+
+
+def test_exempt_packages():
+    assert build.EXEMPT == {
+        "offline/packages/trackbase_historic": build.Exempt(flags=VPTR_OFF),
+        "offline/packages/NodeDump": build.Exempt(flags=VPTR_OFF),
+        "simulation/g4simulation/g4dst": build.Exempt(no_code=True),
+    }
+
+
+@pytest.mark.parametrize("package", ["offline/packages/trackbase_historic", "offline/packages/NodeDump"])
+def test_exempt_flags_follow_the_pass_flags(tmp_path, package):
+    lines = build.write_site(tmp_path, {}, package).read_text().splitlines()
+    env = build.build_env({}, tmp_path / "install", package)
+    for name in ("CXXFLAGS", "CFLAGS"):
+        line = next(line for line in lines if line.startswith(f"{name}="))
+        for flags in (line, env[name]):
+            assert flags.index("-fsanitize=undefined") < flags.index(VPTR_OFF)
+    assert VPTR_OFF not in build.write_site(tmp_path, {}, "offline/packages/other").read_text()
+    assert VPTR_OFF not in build.build_env({}, tmp_path / "install", "offline/packages/other")["CXXFLAGS"]
+
+
+def _no_build(monkeypatch) -> tuple[list, list]:
+    """build_package with nothing run: the (steps, env) and the check_instrumented arguments of each call."""
+    steps, checked = [], []
+    monkeypatch.setattr(build, "_steps", lambda commands, cwd, env, log, what: steps.append((commands, env)))
+    monkeypatch.setattr(build, "check_instrumented", lambda *args: checked.append(args))
+    return steps, checked
+
+
+def test_two_packages_have_their_own_site_files(tmp_path, monkeypatch):
+    steps, _ = _no_build(monkeypatch)
+    for package in ("a", "b"):
+        build.build_package(tmp_path / "src", package, tmp_path, {}, 2)
+    sites = [tmp_path / "sites" / "a.site", tmp_path / "sites" / "b.site"]
+    assert all(site.is_file() for site in sites)
+    assert [env["CONFIG_SITE"] for _, env in steps] == [str(site) for site in sites]
+
+
+def test_stage_installs_with_destdir(tmp_path, monkeypatch):
+    steps, checked = _no_build(monkeypatch)
+    folder, stage = tmp_path / "pass", tmp_path / "stage"
+    install = folder / "install"
+    build.build_package(tmp_path / "src", "a", folder, {}, 2, stage)
+    ((commands, _),) = steps
+    assert commands[0][1] == f"--prefix={install}"  # the libraries remember the real install, not the stage
+    assert commands[2] == ["make", "install", f"DESTDIR={stage}"]
+    assert checked[0][2] == build.staged(stage, install)
+    assert str(build.staged(stage, install)) == str(stage) + str(install).removeprefix(install.drive)
+    build.build_package(tmp_path / "src", "a", folder, {}, 2)
+    assert steps[1][0][2] == ["make", "install"] and checked[1][2] == install
+
+
+def test_no_code_skips_the_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(build.layout, "libraries", lambda checkout, package: ["libx"])
+    monkeypatch.setattr(
+        build.subprocess, "run", lambda cmd, **kw: build.subprocess.CompletedProcess(cmd, 0, "0000 T answer\n", "")
+    )
+    g4dst = "simulation/g4simulation/g4dst"
+    with pytest.raises(build.BuildError, match="was not installed"):
+        build.check_instrumented(tmp_path, g4dst, tmp_path, {})
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "libx.so").write_text("")
+    build.check_instrumented(tmp_path, g4dst, tmp_path, {})
+    with pytest.raises(build.BuildError, match="no UBSan checks"):
+        build.check_instrumented(tmp_path, "other", tmp_path, {})

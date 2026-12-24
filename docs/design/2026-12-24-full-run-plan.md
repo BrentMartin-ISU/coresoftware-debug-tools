@@ -189,7 +189,7 @@ def run_job(spec: JobSpec) -> int
   `build.json`: `{"release", "commit", "dirty", "packages": {name: {"state": "built" | "failed", "problem", "own", "sources"}},
   "mixed": {package: [header, ...]}}`.
   `results/<name>/result.json`: `{"name", "status", "reason", "events", "asked", "seconds", "peak_mib", "capped", "cut",
-  "packages": {name: status}, "rows": [{"count", "modules", "suspect"}], "findings": [...]}`, rows and findings in the same order.
+  "packages": {name: status}, "rows": [{"count", "modules", "suspect", "lines"}], "findings": [...]}`, rows and findings in the same order.
 
 - [x] **Step 1: Write the failing tests**
 
@@ -242,16 +242,16 @@ def test_macro_status(canary, ended, watched, asked, want):
 Uses the build of 2026-12-23 (`out/<checkout>/full-build/install`), a `build.json` written from its `results.json`, two hand-written specs
 in `out/`, and the live checkout as both `source` and `prefix`.
 
-- [ ] The snapshot is a hard-linked copy in another folder, not the build's own: libraries that remember their install folder would
+- [x] The snapshot is a hard-linked copy in another folder, not the build's own: libraries that remember their install folder would
   otherwise load from there and read `release copy`.
-- [ ] `Fun4All_G4_sPHENIX.C`, 1 event, then `Fun4All_JetSkimmedProductionYear3.C` on run 75391's DST_CALOFITTING file with 100 and
+- [x] `Fun4All_G4_sPHENIX.C`, 1 event, then `Fun4All_JetSkimmedProductionYear3.C` on run 75391's DST_CALOFITTING file with 100 and
   with 1000 events. The simulation macro's default input is a web address: note whether a node can read it.
-- [ ] **Passes when**, for both: the canary reported; `watch.txt` has `CSDEBUG_END` although the macro calls `gSystem->Exit`; its modules
+- [x] **Passes when**, for both: the canary reported; `watch.txt` has `CSDEBUG_END` although the macro calls `gSystem->Exit`; its modules
   are those the macro registered (compare with `root.log`); no package reads `release copy` except known failures.
-- [ ] Record: does `StreakSidebandFilter.cc:83` appear at 100, at 1000; peak memory; time. Numbers stay in `.superpowers/`.
-- [ ] **If the watcher fails:** stop. `job.py` then writes a copy of the macro into the job's folder with the canary and end blocks put in
+- [x] Record: does `StreakSidebandFilter.cc:83` appear at 100, at 1000; peak memory; time. Numbers stay in `.superpowers/`.
+- **If the watcher fails:** stop. `job.py` then writes a copy of the macro into the job's folder with the canary and end blocks put in
   before `se->End()`, and Tasks 1 and 2 are revised first. Tell Brent.
-- [ ] One small **condor** job (tell Brent): does the clone's Python start with only `LD_LIBRARY_PATH` passed; can it write to `out/`,
+- [x] One small **condor** job (tell Brent): does the clone's Python start with only `LD_LIBRARY_PATH` passed; can it write to `out/`,
   hard-link there, and create a file with `O_CREAT | O_EXCL` that the node sees.
 
 ### Task 3: Per-package exceptions and staged installs
@@ -263,7 +263,7 @@ in `out/`, and the live checkout as both `source` and `prefix`.
   `build_package(checkout, package, folder, env, jobs, stage: Path | None = None) -> None`;
   `staged(stage: Path, install: Path) -> Path` (where the install's files are inside the stage).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `test_exempt_packages`: `EXEMPT` is exactly `offline/packages/trackbase_historic` and `offline/packages/NodeDump` with
     `-fno-sanitize=vptr`, and `simulation/g4simulation/g4dst` with `no_code=True`.
   - `test_exempt_flags_follow_the_pass_flags`: in the site file of an exempt package, `-fno-sanitize=vptr` comes after
@@ -273,7 +273,7 @@ in `out/`, and the live checkout as both `source` and `prefix`.
   - `test_stage_installs_with_destdir`: the third step is `["make", "install", f"DESTDIR={stage}"]`, and `check_instrumented` gets
     `staged(stage, install)`.
   - `test_no_code_skips_the_check`: a library without handlers passes for `g4dst` and is refused for another package.
-- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement**; `csdebug runtime` gets the same exceptions. **Step 4: Run; expect** PASS. Stage.
+- [x] **Step 2: Run; expect** FAIL. **Step 3: Implement**; `csdebug runtime` gets the same exceptions. **Step 4: Run; expect** PASS. Stage.
 
 ### Task 4: Frozen source and fingerprints
 
@@ -516,7 +516,7 @@ def run_jobs(paths: list[Path], budget: float = 8 * 3600) -> int     # 0 when ev
 - Produces: `merge(rundir: Path) -> Merged`; `markdown(merged: Merged) -> str`; `write_report(rundir: Path) -> int`.
 
 - [ ] **Step 1: Write the failing tests** (hand-written result files)
-  - `test_same_finding_in_two_macros_is_one`: with both macros and their counts; order: new first, then by package.
+  - `test_same_finding_in_two_macros_is_one`: with both macros and their counts, and every line either macro saw it at; order: new first, then by package.
   - `test_first_line`: `ran 2 of 5 macros, 3 of 7 packages; 4 findings without a verdict, 1 of them new`. A finding with a `real`,
     `false-alarm` or `unsure` verdict in `audit/` isn't counted; a draft still is.
   - `test_lost`: a submitted macro without `result.json` is `lost` in the final report, also when others of its job have one; `csdebug full report`

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from csdebug import stack
 from csdebug.finding import to_json
+from csdebug.full.frames import named
 from csdebug.full.watch import Watched, read_watch
 from csdebug.runtime import build, layout, report, run
 
@@ -162,7 +163,8 @@ def _run(spec: JobSpec, work: Path, result: dict) -> None:
     install = snapshot / "install"
     for name, lines in spec.lists.items():
         (work / name).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
-    env = run.run_env(stack.stack_env(built["release"]), install, work, install / "lib" / build.CANARY_LIB)
+    stack_env = stack.stack_env(built["release"])
+    env = run.run_env(stack_env, install, work, install / "lib" / build.CANARY_LIB)
     # run_env put the install's include first; the macro's own folders go between it and the stack's
     first, _, rest = env["ROOT_INCLUDE_PATH"].partition(":")
     includes = [first, str(Path(spec.macro).parent), str(Path(spec.macros) / "common")]
@@ -186,13 +188,15 @@ def _run(spec: JobSpec, work: Path, result: dict) -> None:
     status, reason = macro_status(canary, ended, watched, spec.events)
     if errors := [line for line in stdout.splitlines() if line.startswith("CSDEBUG_ERROR ")]:
         reason += f"; {errors[0]}"  # start.C says why it could not watch
+    (stdout, *ubsan), unnamed = named([stdout, *ubsan], stack_env)
+    reason = "; ".join([reason, *unnamed])
     reports = run.fallback_reports(stdout)
     for text in ubsan:
         reports.extend(report.parse_ubsan(text))
     roots = run.roots_of(source, checked)._replace(checkout=str(Path(spec.prefix).resolve()))
     rows = report.group(report.quiet(reports)[0], roots, set(built["mixed"]))
     result["findings"] = to_json([row.finding for row in rows])["findings"]
-    result["rows"] = [{"count": r.count, "modules": list(r.modules), "suspect": r.suspect} for r in rows]
+    result["rows"] = [row.to_json() for row in rows]
     # every package, for a module whose base class is in one that failed to build; the checked first
     classes = layout.module_classes(source, list(dict.fromkeys([*checked, *built["packages"]])))
     libraries = {p: layout.libraries(source, p) for p in checked}

@@ -162,7 +162,7 @@ def test_summary_rows_and_quieted_counts():
     finding = Finding(
         "runtime", "offline/packages/trackreco/A.cc", 12, 5, "ubsan", "load of null pointer of type 'int'", ()
     )
-    rows = [Row(finding, "offline/packages/trackreco", 3, ("PHSimpleVertexFinder",), False)]
+    rows = [Row(finding, "offline/packages/trackreco", 3, ("PHSimpleVertexFinder",), False, (12, 40))]
     lines = run.summary(
         rows,
         {"offline/packages/trackreco": "checked"},
@@ -174,7 +174,7 @@ def test_summary_rows_and_quieted_counts():
     text = "\n".join(lines)
     assert "offline/packages/trackreco" in text
     assert "PHSimpleVertexFinder" in text
-    assert "x3" in text
+    assert "x3  (also at line 40)" in text
     assert "quieted: canary: 1, phool getClass cast: 2" in text
     assert "3 runtime errors" in text
 

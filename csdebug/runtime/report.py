@@ -81,6 +81,15 @@ class Row:
     count: int  # the reports this row folds together
     modules: tuple[str, ...]  # the Fun4All modules running when they were made, sorted
     suspect: bool  # the package's headers differ from the release's (a mismatch can make false reports)
+    lines: tuple[int, ...]  # every line it was made at, sorted: the finding's key and its line name only one
+
+    def to_json(self) -> dict:
+        return {
+            "count": self.count,
+            "modules": list(self.modules),
+            "suspect": self.suspect,
+            "lines": list(self.lines),
+        }
 
 
 def _message(text: str) -> str:
@@ -169,7 +178,8 @@ def place(report: Report, roots: Roots) -> tuple[str, int, int, str | None]:
 
 
 def group(reports: list[Report], roots: Roots, suspect_packages: set[str]) -> list[Row]:
-    """One row per finding key: packages in name order, then outside; inside each, by file and line."""
+    """One row per finding key, with every line it folds: packages in name order, then outside; inside each, by file
+    and line."""
     rows: dict[tuple[str, str, str, str], Row] = {}
     for report in reports:
         file, line, col, package = place(report, roots)
@@ -178,8 +188,10 @@ def group(reports: list[Report], roots: Roots, suspect_packages: set[str]) -> li
         finding = Finding("runtime", file, line, col, check, report.message, evidence)
         module = module_of(report.frames)
         if (old := rows.get(finding.key)) is None:
-            rows[finding.key] = Row(finding, package, 1, (module,) if module else (), package in suspect_packages)
+            suspect = package in suspect_packages
+            rows[finding.key] = Row(finding, package, 1, (module,) if module else (), suspect, (line,))
         else:
             modules = tuple(sorted({*old.modules, module} - {""}))
-            rows[finding.key] = Row(old.finding, old.package, old.count + 1, modules, old.suspect)
+            lines = tuple(sorted({*old.lines, line}))
+            rows[finding.key] = Row(old.finding, old.package, old.count + 1, modules, old.suspect, lines)
     return sorted(rows.values(), key=lambda r: (r.package is None, r.package or "", r.finding.file, r.finding.line))

@@ -221,7 +221,10 @@ def summary(
                 modules = f"  [{', '.join(row.modules)}]" if row.modules else ""
                 suspect = "  (suspect: mixed headers)" if row.suspect else ""
                 count = f"  x{row.count}" if row.count != 1 else ""
-                lines.append(f"  {row.finding.file}:{row.finding.line}: {row.finding.message}{modules}{count}{suspect}")
+                others = [str(line) for line in row.lines if line != row.finding.line]
+                also = f"  (also at line {', '.join(others)})" if others else ""
+                where = f"{row.finding.file}:{row.finding.line}"
+                lines.append(f"  {where}: {row.finding.message}{modules}{count}{also}{suspect}")
     lines.append(f"{errors} runtime errors in {len(rows)} findings")
     if asserts:
         lines.append(f"  {asserts} of them libstdc++ assertions (container bounds; one per call site)")
@@ -374,7 +377,7 @@ def main(argv: list[str]) -> int:
             "capped": capped,  # the logs were cut: findings may be missing
             "returncode": returncode,
             "seconds": round(time.monotonic() - started, 3),
-            "rows": [{"count": row.count, "modules": list(row.modules), "suspect": row.suspect} for row in rows],
+            "rows": [row.to_json() for row in rows],
         }
         print(f"runtime: {run_dir}")
         for line in lines:

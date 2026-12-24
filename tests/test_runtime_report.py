@@ -136,6 +136,14 @@ def test_group_counts_repeats():
     assert row.modules == ("PHSimpleVertexFinder",)
 
 
+def test_group_keeps_every_line():
+    # the same message at two lines of a file is one finding, so a verdict survives moved code; both lines are shown
+    one = "/x/co/offline/packages/trackreco/A.cc:%d:3: runtime error: load of null pointer of type 'int'\n"
+    (row,) = group(parse_ubsan(one % 90 + one % 12 + one % 90), ROOTS, set())
+    assert (row.finding.line, row.count, row.lines) == (90, 3, (12, 90))
+    assert row.to_json() == {"count": 3, "modules": [], "suspect": False, "lines": [12, 90]}
+
+
 def test_outside_row():
     (row,) = group(parse_ubsan(EIGEN), ROOTS, set())
     assert row.package is None

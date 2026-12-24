@@ -275,7 +275,7 @@ def test_the_committed_table_loads():
         "pp": 79513,
         "auau": 75391,
         "auau-triggered": 68114,
-        "raw": 80568,
+        "raw": 79983,
     }
     assert [path.rsplit("/", 1)[-1] for path, m in t.macros.items() if m.main] == [
         "Fun4All_JetSkimmedProductionYear3.C",

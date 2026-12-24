@@ -200,7 +200,7 @@ events = 100          # optional, as are time and memory limits
 | `pp` | 79513 | the default; every DST type, all streaming files |
 | `auau` | 75391 | Au+Au; no triggered-event files |
 | `auau-triggered` | 68114 | Au+Au triggered-event files; no tracking |
-| `raw` | 80568 | raw files, all detectors |
+| `raw` | 79983 | raw files: GL1 and two of the 48 TPC parts |
 | none | | simulation macros that generate their own events |
 
 - The production of each file type (`pro001_pcdb001_v001` for the calorimeter files) is written in the table, because most types
@@ -209,8 +209,10 @@ events = 100          # optional, as are time and memory limits
 - Segment 0 only. The file lists are looked up once by run number and saved in `out/`, never committed.
 - Before submitting, each file is opened with a time limit. A macro whose files are missing or unreadable is marked
   **no input** and not submitted.
-- **Risk:** run 80568's raw files exist, but its collision type and quality weren't checked. 82468 and 82452 are the
-  fallbacks.
+- **Raw data (changed 2026-12-24):** run 80568 was first, but its GL1, MVTX and TPC raw files are 16 KB, with no real data.
+  No physics run still has real raw files of every tracking detector on disk, so 79983 is used: GL1 and TPC parts 00_0
+  and 14_0. The raw-data tracking macro skips a detector without a list, so combining the detectors from raw files isn't
+  covered. The two GL1 macros use the `pp` run.
 - **Not covered at first:** macros needing cosmics, laser, simulated hits or a calibration step's output. They are marked
   "no input" and get their own runs later.
 

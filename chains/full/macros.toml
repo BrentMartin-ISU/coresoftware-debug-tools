@@ -16,8 +16,9 @@ tags = { DST_CALOFITTING = "pro001_pcdb001_v001", DST_SEPD_RAW = "pro001_pcdb001
 number = 68114
 tags = { DST_TRIGGERED_EVENT = "pro001_pcdb001_v001" }
 
+# GL1 and TPC parts 00_0 and 14_0 are the raw files with data; no run has all of them left on disk
 [runs.raw]
-number = 80568
+number = 79983
 tags = {}
 
 [[macro]]
@@ -59,14 +60,14 @@ args = { nEvents_gen = 100, nEvents_prepared_data = "{events}", inlist = "{list:
 
 [[macro]]
 path = "BcoLumiProduction/Fun4All_BcoLumi.C"
-input = "raw"
+input = "pp"
 events = 1000
 args = { nEvents = "{events}" }
 lists = { "gl1daq.list" = "raw:GL1" }
 
 [[macro]]
 path = "BcoQA/Fun4All_Gl1QA.C"
-input = "raw"
+input = "pp"
 events = 1000
 args = { nEvents = "{events}" }
 lists = { "gl1daq.list" = "raw:GL1" }
@@ -76,11 +77,6 @@ path = "MvtxProduction/Fun4All_Mvtx_hot_pixel_masking.C"
 events = 1000
 args = { nEvents = "{events}", run_number = 84389 } # finds that run's MVTX calibration files itself
 reviewed = "makes its folder in the job's own; its popen only lists files"
-
-[[macro]]
-path = "calibrations/calo/emcal_noisy_tower_macro/Fun4All_EMCalBadTowerID.C"
-input = "pp"
-args = { nEvents = "{events}", inFile = "{file:DST_CALOFITTING}" }
 
 [[macro]]
 path = "calibrations/calo/emcal_calib_year2/Fun4All_EMCal.C"
@@ -100,18 +96,6 @@ trackfilename = "{file:DST_TRKR_TRACKS}"
 calofilename = "{file:DST_CALOFITTING}"
 
 [[macro]]
-path = "calibrations/sepd/mipfill/Fun4All_SEpdMipFill.C"
-input = "auau"
-[macro.args]
-system = "auau"
-in1 = "{file:DST_SEPD_RAW}"
-in2 = "{file:DST_CALOFITTING}"
-in3 = "{file:DST_ZDC_RAW}"
-out = "sepd_mip.root"
-run = 75391
-nEvents = "{events}"
-
-[[macro]]
 path = "TrackingProduction/Fun4All_PRDF_SAseed_run3pp.C"
 input = "raw"
 hours = 4
@@ -120,73 +104,20 @@ args = { nEvents = "{events}" }
 reviewed = "the parameter with an absolute default has no name and isn't used"
 [macro.lists]
 "gl1daq.list" = "raw:GL1"
-"intt0.list" = "raw:INTT/intt0"
-"intt1.list" = "raw:INTT/intt1"
-"intt2.list" = "raw:INTT/intt2"
-"intt3.list" = "raw:INTT/intt3"
-"intt4.list" = "raw:INTT/intt4"
-"intt5.list" = "raw:INTT/intt5"
-"intt6.list" = "raw:INTT/intt6"
-"intt7.list" = "raw:INTT/intt7"
-"mvtx0.list" = "raw:MVTX/mvtx0"
-"mvtx1.list" = "raw:MVTX/mvtx1"
-"mvtx2.list" = "raw:MVTX/mvtx2"
-"mvtx3.list" = "raw:MVTX/mvtx3"
-"mvtx4.list" = "raw:MVTX/mvtx4"
-"mvtx5.list" = "raw:MVTX/mvtx5"
 "tpc00_0.list" = "raw:tpc/ebdc00_0"
-"tpc00_1.list" = "raw:tpc/ebdc00_1"
-"tpc01_0.list" = "raw:tpc/ebdc01_0"
-"tpc01_1.list" = "raw:tpc/ebdc01_1"
-"tpc02_0.list" = "raw:tpc/ebdc02_0"
-"tpc02_1.list" = "raw:tpc/ebdc02_1"
-"tpc03_0.list" = "raw:tpc/ebdc03_0"
-"tpc03_1.list" = "raw:tpc/ebdc03_1"
-"tpc04_0.list" = "raw:tpc/ebdc04_0"
-"tpc04_1.list" = "raw:tpc/ebdc04_1"
-"tpc05_0.list" = "raw:tpc/ebdc05_0"
-"tpc05_1.list" = "raw:tpc/ebdc05_1"
-"tpc06_0.list" = "raw:tpc/ebdc06_0"
-"tpc06_1.list" = "raw:tpc/ebdc06_1"
-"tpc07_0.list" = "raw:tpc/ebdc07_0"
-"tpc07_1.list" = "raw:tpc/ebdc07_1"
-"tpc08_0.list" = "raw:tpc/ebdc08_0"
-"tpc08_1.list" = "raw:tpc/ebdc08_1"
-"tpc09_0.list" = "raw:tpc/ebdc09_0"
-"tpc09_1.list" = "raw:tpc/ebdc09_1"
-"tpc10_0.list" = "raw:tpc/ebdc10_0"
-"tpc10_1.list" = "raw:tpc/ebdc10_1"
-"tpc11_0.list" = "raw:tpc/ebdc11_0"
-"tpc11_1.list" = "raw:tpc/ebdc11_1"
-"tpc12_0.list" = "raw:tpc/ebdc12_0"
-"tpc12_1.list" = "raw:tpc/ebdc12_1"
-"tpc13_0.list" = "raw:tpc/ebdc13_0"
-"tpc13_1.list" = "raw:tpc/ebdc13_1"
 "tpc14_0.list" = "raw:tpc/ebdc14_0"
-"tpc14_1.list" = "raw:tpc/ebdc14_1"
-"tpc15_0.list" = "raw:tpc/ebdc15_0"
-"tpc15_1.list" = "raw:tpc/ebdc15_1"
-"tpc16_0.list" = "raw:tpc/ebdc16_0"
-"tpc16_1.list" = "raw:tpc/ebdc16_1"
-"tpc17_0.list" = "raw:tpc/ebdc17_0"
-"tpc17_1.list" = "raw:tpc/ebdc17_1"
-"tpc18_0.list" = "raw:tpc/ebdc18_0"
-"tpc18_1.list" = "raw:tpc/ebdc18_1"
-"tpc19_0.list" = "raw:tpc/ebdc19_0"
-"tpc19_1.list" = "raw:tpc/ebdc19_1"
-"tpc20_0.list" = "raw:tpc/ebdc20_0"
-"tpc20_1.list" = "raw:tpc/ebdc20_1"
-"tpc21_0.list" = "raw:tpc/ebdc21_0"
-"tpc21_1.list" = "raw:tpc/ebdc21_1"
-"tpc22_0.list" = "raw:tpc/ebdc22_0"
-"tpc22_1.list" = "raw:tpc/ebdc22_1"
-"tpc23_0.list" = "raw:tpc/ebdc23_0"
-"tpc23_1.list" = "raw:tpc/ebdc23_1"
-"tpot.list" = "raw:TPOT"
 
 [[macro]]
 path = "SpinProduction/Fun4All_xingshift.C"
 skip = "never run it: its module's End() writes to the spin database (spinDB_write), also with overwrite = 0"
+
+[[macro]]
+path = "calibrations/calo/emcal_noisy_tower_macro/Fun4All_EMCalBadTowerID.C"
+skip = "calls three functions of emcNoisyTowerFinder that its header declares and no source file defines"
+
+[[macro]]
+path = "calibrations/sepd/mipfill/Fun4All_SEpdMipFill.C"
+skip = "its package sepd_mipfill is newer than the checkout; set it up once the checkout has it"
 
 [[macro]]
 path = "DataOverlayProduction/Fun4All_G4_Embed_data.C"

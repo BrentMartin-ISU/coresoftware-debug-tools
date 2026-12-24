@@ -74,7 +74,20 @@ def test_run_writes_result(tmp_path, monkeypatch):
     monkeypatch.setattr(cases, "analyze", lambda *a, **k: (hits, {}, {}))
     monkeypatch.setattr(cases, "build_folder", lambda: tmp_path)
     monkeypatch.setattr(cases.stack, "release", lambda: "ana.590")
+    monkeypatch.setattr(cases.stack, "stack_env", lambda release: {})
     assert cases.run() == 1
     result = json.loads(cases.result_path().read_text(encoding="utf-8"))
     assert result["ok"] is False and result["failed"] == [flagged[0]] and result["release"] == "ana.590"
     assert result["version"] == 1 and result["finished"]
+
+
+def test_release_looked_up_once(tmp_path, monkeypatch):
+    links = iter(["ana.1", "ana.2"])  # the stack's ana link moving during the run
+    seen: list = []
+    monkeypatch.setattr(cases, "analyze", lambda *a, **k: seen.append(k["env"]) or ([], {}, {}))
+    monkeypatch.setattr(cases, "build_folder", lambda: tmp_path)
+    monkeypatch.setattr(cases.stack, "release", lambda: next(links))
+    monkeypatch.setattr(cases.stack, "stack_env", lambda release: {"release": release})
+    cases.run()
+    assert seen == [{"release": "ana.1"}]
+    assert json.loads(cases.result_path().read_text(encoding="utf-8"))["release"] == "ana.1"

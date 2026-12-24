@@ -104,7 +104,7 @@ Builds and runs go into the clone's `out/` folder: clone where there is space, n
    | --- | --- |
    | `checked` | The checked build was loaded, and at least one of its Fun4All modules ran (if it has any). |
    | `checked (ran: unknown)` | The checked build was loaded. The macro did not say which modules ran. |
-   | `loaded but never ran` | The checked build was loaded, but none of its modules ran. Its lack of findings says little. |
+   | `loaded, no module seen running` | The checked build was loaded, but none of its Fun4All modules ran. Its lack of findings says little. A package with only Geant4 detectors always reads this way: they run inside `PHG4Reco`, which does not list them. |
    | `release copy loaded` | The release's library ran instead, or as well. Not checked. |
    | `not loaded` | One of its libraries was never loaded. |
    | `unknown (...)` | The run cannot tell. The reason is in brackets, for example that the macro ended early. |
@@ -115,7 +115,7 @@ Builds and runs go into the clone's `out/` folder: clone where there is space, n
 
    Exit codes:
    - 0: the run finished, the canary reported, and every package is `checked`, `checked (ran: unknown)`,
-     `loaded but never ran` or `headers only`. Read the count: 0 does not mean there are no findings.
+     `loaded, no module seen running` or `headers only`. Read the count: 0 does not mean there are no findings.
    - 1: not proven. The canary is missing, a package is `release copy loaded`, `not loaded` or `unknown`, the macro
      failed, crashed or timed out, or `findings.json` could not be written. The findings so far are still printed.
    - 2: the run could not start (setup, build or chain file). The line says why.

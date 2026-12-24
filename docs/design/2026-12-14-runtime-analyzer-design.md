@@ -153,7 +153,7 @@ that cap. The cap limits what is read, not what a run writes to disk.
 
 **Status per package**, one of:
 - *checked*: its library was loaded from our install, and at least one of its modules ran;
-- *loaded but never ran*: loaded from our install, but none of its modules was called on any event, read from
+- *loaded, no module seen running*: loaded from our install, but none of its modules was called on any event, read from
   Fun4All's per-module counts. The input decides which stages run, so "0 reports" must not hide a stage that never
   ran (my call, from the builder check);
 - *headers only, via X*: not rebuilt, but its headers ran inside checked package X;

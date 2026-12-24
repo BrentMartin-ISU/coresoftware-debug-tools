@@ -87,7 +87,7 @@ def test_status_never_ran():
         classes,
         {},
     )
-    assert got["offline/packages/trackreco"] == "loaded but never ran"
+    assert got["offline/packages/trackreco"] == "loaded, no module seen running"
     got = run.statuses(
         ["offline/packages/trackreco"],
         libs,
@@ -319,7 +319,12 @@ def test_status_release_copy_beats_not_loaded(order):
     assert got["t"] == "not loaded"
 
 
-GOOD = ["checked", "checked (ran: unknown)", "loaded but never ran", "headers only, via offline/packages/trackreco"]
+GOOD = [
+    "checked",
+    "checked (ran: unknown)",
+    "loaded, no module seen running",
+    "headers only, via offline/packages/trackreco",
+]
 
 
 @pytest.mark.parametrize("status", GOOD)
@@ -506,3 +511,65 @@ def test_package_option_is_canonical_in_main(tmp_path, monkeypatch, capsys):
     assert built == ["pkg"]
     assert run.main(["--chain", "kfp", "--package", "../x"]) == 2
     assert "not inside" in capsys.readouterr().err
+
+
+def test_a_module_whose_base_is_in_an_unchecked_package_is_known(tmp_path, monkeypatch, capsys):
+    """Its package is not library-only: when the module did not run, the status must not say checked."""
+    _past_the_build(tmp_path, monkeypatch)
+    sources = {
+        "base": "class Base : public SubsysReco\n{\n};\n",
+        "pkg": "class Mine : public Base\n{\n};\n",
+        # the same class name in a package that comes first by name: the checked package keeps its own
+        "aaa": "class Mine : public Base\n{\n};\n",
+    }
+    for name, text in sources.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "Module.h").write_text(text, encoding="utf-8")
+        (tmp_path / name / "Makefile.am").write_text(f"lib_LTLIBRARIES = lib{name}.la\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run, "all_packages", lambda checkout: ["aaa", "base", "pkg"])
+    monkeypatch.setattr(run.build, "build_package", lambda *args: None)
+
+    def status(ran: str) -> str:
+        def fake(command, cwd, env, log, timeout):
+            lib = tmp_path / "ubsan" / "install" / "lib" / "libpkg.so"
+            log.write_text(f"CSDEBUG_RAN m {ran}\nCSDEBUG_LIB {lib}\n", encoding="utf-8")
+            return 0
+
+        monkeypatch.setattr(run, "bounded", fake)
+        monkeypatch.setattr(run, "datetime", _Clock(ran))
+        run.main(["--chain", "kfp", "--package", "pkg"])
+        (found,) = tmp_path.glob(f"runs/{ran}/findings.json")
+        return json.loads(found.read_text(encoding="utf-8"))["run"]["statuses"]["pkg"]
+
+    assert status("Other") == "loaded, no module seen running"
+    assert status("Mine") == "checked"
+
+
+class _Clock:
+    """Stands in for run.datetime, so each run gets a folder of its own name."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def now(self, tz):
+        return self
+
+    def strftime(self, form):
+        return self.name
+
+
+@pytest.mark.parametrize("cap, capped", [(4, True), (1 << 20, False)])
+def test_findings_json_says_when_the_logs_were_cut(tmp_path, monkeypatch, capsys, cap, capped):
+    _past_the_build(tmp_path, monkeypatch)
+    monkeypatch.setattr(run, "LOG_CAP", cap)
+
+    def fake(command, cwd, env, log, timeout):
+        log.write_text("", encoding="utf-8")
+        (cwd / "ubsan.1").write_text("more than four\n", encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(run, "bounded", fake)
+    run.main(["--chain", "kfp"])
+    (found,) = tmp_path.glob("runs/*/findings.json")
+    assert json.loads(found.read_text(encoding="utf-8"))["run"]["capped"] is capped

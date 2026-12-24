@@ -11,9 +11,9 @@ C++ quotes: `-- 100 '"my.list"'`.
 
 Prints the run folder, grouped runtime findings (by package/module), quieted noise counts, each package's status, and
 the MIXED/canary/exit reason. Exit 0: the run finished, the canary reported and every package's checked
-build was the one loaded. It does not mean every package's code ran: one "loaded but never ran", or headers only, gives
-0 too, so read the statuses. 1: it ran but something above failed or was not proven (a release copy, a library not
-loaded, an unknown status, the findings file could not be written); 2: it could not run.
+build was the one loaded. It does not mean every package's code ran: one "loaded, no module seen running", or
+headers only, gives 0 too, so read the statuses. 1: it ran but something above failed or was not proven (a release
+copy, a library not loaded, an unknown status, the findings file could not be written); 2: it could not run.
 """
 
 import argparse
@@ -40,6 +40,7 @@ from csdebug.runtime import build, layout, report, setup
 from csdebug.sweep import packages as all_packages
 
 LOG_CAP = 1 << 30  # bytes of UBSan logs read; past it the summary says so
+NO_MODULE_SEEN = "loaded, no module seen running"  # not "never ran": Geant4 detectors run unseen inside PHG4Reco
 CANARY_REPORT = re.compile(r"canary\.cc:\d+:\d+: runtime error")
 
 
@@ -147,8 +148,8 @@ def statuses(
     classes: dict[str, str],
     reached: dict[str, str],
 ) -> dict[str, str]:
-    """Per package: checked, checked (ran: unknown), loaded but never ran, release copy, not loaded or unknown; then
-    each package only its headers were reached in: headers only."""
+    """Per package: checked, checked (ran: unknown), loaded, no module seen running, release copy, not loaded or
+    unknown; then each package only its headers were reached in: headers only."""
     result: dict[str, str] = {}
     ran_classes = set((ran or {}).values())
     for package in packages:
@@ -173,7 +174,7 @@ def statuses(
         elif not any(owner == package for owner in classes.values()):
             result[package] = "checked"  # library-only: no SubsysReco module to run
         else:
-            result[package] = "loaded but never ran"
+            result[package] = NO_MODULE_SEEN
     for package in sorted(reached):
         result[package] = f"headers only, via {reached[package]}"
     return result
@@ -181,8 +182,8 @@ def statuses(
 
 def exit_code(package_statuses: dict[str, str], canary_ok: bool, returncode: int) -> int:
     """0 only when the canary reported, the macro ended well and every package's checked build was loaded (or it only
-    has headers); a package that never ran is 0 too, its status says so."""
-    proven = {"checked", "checked (ran: unknown)", "loaded but never ran"}
+    has headers); a package with no module seen running is 0 too, its status says so."""
+    proven = {"checked", "checked (ran: unknown)", NO_MODULE_SEEN}
     unproven = any(s not in proven and not s.startswith("headers only") for s in package_statuses.values())
     return 1 if unproven or not canary_ok or returncode != 0 else 0
 
@@ -355,7 +356,8 @@ def main(argv: list[str]) -> int:
         kept, quieted = report.quiet(reports)
         roots = roots_of(checkout, packages)
         rows = report.group(kept, roots, set(packages) if mixed else set())
-        classes = layout.module_classes(checkout, packages)
+        # every package, for a module whose base class is in an unchecked one; the checked first, to keep their own names
+        classes = layout.module_classes(checkout, list(dict.fromkeys([*packages, *everywhere])))
         reached = header_hits(kept, packages, roots, roots_of(checkout, everywhere))
         libraries = {p: layout.libraries(checkout, p) for p in packages}
         package_statuses = statuses(
@@ -369,6 +371,7 @@ def main(argv: list[str]) -> int:
             "statuses": package_statuses,
             "mixed": mixed,
             "canary": canary_ok,
+            "capped": capped,  # the logs were cut: findings may be missing
             "returncode": returncode,
             "seconds": round(time.monotonic() - started, 3),
             "rows": [{"count": row.count, "modules": list(row.modules), "suspect": row.suspect} for row in rows],

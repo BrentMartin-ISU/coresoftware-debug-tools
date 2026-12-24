@@ -436,7 +436,7 @@ def test_arguments_fill_the_gap():
 - Produces: `find(run: Run, wanted: str, env, known: dict) -> list[str]`; `unreadable(paths: list[str], seconds: float = 10) -> list[str]`;
   `InputError(ValueError)`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `test_query`: for `DST_STREAMING_EVENT` the SQL passed to `isql FileCatalog_read -b -d'|'` on standard input has the run number,
     `segment=0`, the tag, and a type match covering the name itself and `name_...`; the output lines become sorted paths.
   - `test_names_are_checked`: a type or tag that isn't `[A-Za-z0-9_]+` is refused before any query.
@@ -444,7 +444,7 @@ def test_arguments_fill_the_gap():
   - `test_raw`: `raw:GL1` globs `/sphenix/lustre01/sphnxpro/physics/GL1/physics/*-000<run>-0000.*` (root replaced in the test).
   - `test_known_is_used`: a list already in `known` makes no query.
   - `test_unreadable`: a missing file, an empty file, and one whose check runs past the limit are returned; a good one isn't.
-- [ ] **Step 2: Run; expect** FAIL. **Step 3: Implement:** each file is read (1 byte) by a child process with a time limit, 8 at once, since a hung
+- [x] **Step 2: Run; expect** FAIL. **Step 3: Implement:** each file is read (1 byte) by a child process with a time limit, 8 at once, since a hung
   file system can't be interrupted inside Python. **Step 4: Run; expect** PASS. Stage.
 
 ### Task 8: Choose, prepare, submit

@@ -150,3 +150,10 @@ def test_canary_reports(tmp_path):
     logs = "".join(f.read_text() for f in tmp_path.glob("ubsan.*"))
     assert re.search(r"canary\.cc:\d+:\d+: runtime error: signed integer overflow", logs), logs
     assert build.CANARY_FRAME.search(logs), logs  # a named frame
+
+
+def test_watcher_builds(tmp_path):
+    env = stack.stack_env(stack.release())
+    lib = build.build_watcher(tmp_path, env)
+    p = subprocess.run(["nm", "-D", str(lib)], env=env, capture_output=True, text=True, check=True, timeout=120)
+    assert re.search(r" T csdebug_watch$", p.stdout, re.M), p.stdout

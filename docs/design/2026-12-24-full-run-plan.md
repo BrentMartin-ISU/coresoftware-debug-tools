@@ -97,7 +97,7 @@ job merges. DAGMan orders them.
   dataclass, name to C++ class); `watch.read_watch(text: str) -> Watched`. Environment: `CSDEBUG_CANARY`,
   `CSDEBUG_WATCHER` (library paths), `CSDEBUG_WATCH_FILE`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 TEXT = """CSDEBUG_EVENTS 3
@@ -120,9 +120,9 @@ def test_read_watch_cut_off_and_empty():
   Marked `stack`, beside the canary's test: `test_watcher_builds` builds it into `tmp_path` and asserts `nm -D` names
   `csdebug_watch`.
 
-- [ ] **Step 2: Run them; expect** `ModuleNotFoundError: csdebug.full`.
-- [ ] **Step 3: Implement `watch.py`** as above. `run.ran_modules` and `run.loaded_libs` show the line format; both stay.
-- [ ] **Step 4: Write `watcher.cc`.** `class CsdebugWatcher : public SubsysReco`, named `CSDEBUG_WATCHER`, and
+- [x] **Step 2: Run them; expect** `ModuleNotFoundError: csdebug.full`.
+- [x] **Step 3: Implement `watch.py`** as above. `run.ran_modules` and `run.loaded_libs` show the line format; both stay.
+- [x] **Step 4: Write `watcher.cc`.** `class CsdebugWatcher : public SubsysReco`, named `CSDEBUG_WATCHER`, and
   `extern "C" void csdebug_watch()`, which registers one with `Fun4AllServer::instance()`.
   - `process_event` adds 1 to its count, writes on events 1 to 10 and then every 10th, and returns `EVENT_OK`. `End` writes with the
     `CSDEBUG_END` line and returns 0. `ResetEvent` does nothing.
@@ -131,14 +131,14 @@ def test_read_watch_cut_off_and_empty():
     "ran" from `get_accumulated_time() > 0`, libraries from `/proc/self/maps`. It leaves itself out. The end block of
     `chains/jets/Fun4All_CaloJetProductionYear3.C` is the model.
   - No environment variable: it does nothing. It must never throw or change the event.
-- [ ] **Step 5: Write `start.C`:** `void start()` loads `$CSDEBUG_CANARY`, then `$CSDEBUG_WATCHER`, finds `csdebug_watch` with
+- [x] **Step 5: Write `start.C`:** `void start()` loads `$CSDEBUG_CANARY`, then `$CSDEBUG_WATCHER`, finds `csdebug_watch` with
   `gSystem->DynFindSymbol("*", "csdebug_watch")` and calls it. A failed load or lookup prints `CSDEBUG_ERROR <what>` and calls
   `gSystem->Exit(3)`.
-- [ ] **Step 6: Implement `build_watcher`** like `build_canary`, with `-std=c++20`, `-I<folder>/install/include`,
+- [x] **Step 6: Implement `build_watcher`** like `build_canary`, with `-std=c++20`, `-I<folder>/install/include`,
   `-I$OFFLINE_MAIN/include`, `root-config --cflags`, `-L<folder>/install/lib -L$OFFLINE_MAIN/lib -lfun4all -lSubsysReco -lphool`.
   All three tool builders (`build_canary`, `build_assert_handler`, `build_watcher`) delete the old output file first: it may
   be hard-linked into a snapshot.
-- [ ] **Step 7: Run the fast tests; expect** PASS, and the stack test skipped. Stage.
+- [x] **Step 7: Run the fast tests; expect** PASS, and the stack test skipped. Stage.
 
 ### Task 2: One macro, under limits
 

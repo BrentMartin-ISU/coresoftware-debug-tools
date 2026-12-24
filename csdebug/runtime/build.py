@@ -28,6 +28,8 @@ CXXFLAGS = "-fsanitize=undefined -fno-omit-frame-pointer -g -O1"
 LDFLAGS = "-fsanitize=undefined"
 CANARY_FILE = "canary.cc"
 CANARY_LIB = "libcsdebug_canary.so"
+WATCHER_FILE = "watcher.cc"
+WATCHER_LIB = "libcsdebug_watcher.so"
 ASSERT_HEADER = "csdebug_assert.h"
 ASSERT_FILE = "assert_handler.cc"
 ASSERT_LIB = "libcsdebug_assert.so"
@@ -192,6 +194,7 @@ def build_canary(folder: Path, env: Mapping[str, str]) -> Path:
     """The canary library, built with the pass's flags into install/lib."""
     out = folder / "install" / "lib" / CANARY_LIB
     out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)  # g++ writes into an old file, which a snapshot's hard link shares
     source = Path(__file__).resolve().parent / CANARY_FILE
     log = folder / "logs" / "canary.log"
     log.unlink(missing_ok=True)
@@ -205,9 +208,32 @@ def build_assert_handler(folder: Path, env: Mapping[str, str]) -> Path:
     doesn't get the runtime from -fsanitize=undefined alone."""
     out = folder / "install" / "lib" / ASSERT_LIB
     out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)  # as for the canary
     source = Path(__file__).resolve().parent / ASSERT_FILE
     log = folder / "logs" / "assert_handler.log"
     log.unlink(missing_ok=True)
     command = ["g++", "-shared", "-fPIC", *CXXFLAGS.split(), "-o", str(out), str(source), *LDFLAGS.split(), "-lubsan"]
     _steps([command], folder, env, log, "assertion handler")
+    return out
+
+
+def build_watcher(folder: Path, env: Mapping[str, str]) -> Path:
+    """The watcher module's library, into install/lib, against the checked Fun4All there, else the release's."""
+    out = folder / "install" / "lib" / WATCHER_LIB
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)  # as for the canary
+    source = Path(__file__).resolve().parent / WATCHER_FILE
+    log = folder / "logs" / "watcher.log"
+    log.unlink(missing_ok=True)
+    offline = env.get("OFFLINE_MAIN")
+    if not offline:
+        raise BuildError("watcher: OFFLINE_MAIN is not set (the stack's setup script sets it)")
+    root = subprocess.run(["root-config", "--cflags"], env=dict(env), capture_output=True, text=True, timeout=300)
+    if root.returncode != 0:
+        raise BuildError(f"watcher: root-config failed (exit {root.returncode}): {root.stderr.strip()}")
+    command = ["g++", "-shared", "-fPIC", *CXXFLAGS.split(), "-std=c++20"]
+    command += [f"-I{folder}/install/include", f"-I{offline}/include", *root.stdout.split()]
+    command += ["-o", str(out), str(source), *LDFLAGS.split()]
+    command += [f"-L{folder}/install/lib", f"-L{offline}/lib", "-lfun4all", "-lSubsysReco", "-lphool"]
+    _steps([command], folder, env, log, "watcher")
     return out

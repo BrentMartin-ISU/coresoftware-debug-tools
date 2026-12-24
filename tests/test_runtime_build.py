@@ -91,6 +91,31 @@ def test_canary_source_ships():
     assert (Path(build.__file__).parent / build.CANARY_FILE).is_file()
 
 
+def test_watcher_files_ship():
+    here = Path(build.__file__).parent
+    assert (here / build.WATCHER_FILE).is_file() and (here / "start.C").is_file()
+
+
+@pytest.mark.parametrize(
+    "builder, name",
+    [
+        (build.build_canary, build.CANARY_LIB),
+        (build.build_assert_handler, build.ASSERT_LIB),
+        (build.build_watcher, build.WATCHER_LIB),
+    ],
+)
+def test_tool_builds_replace_the_old_library(tmp_path, monkeypatch, builder, name):
+    # g++ writes into an existing file: a snapshot's hard link to the old library would change with it
+    old = tmp_path / "install" / "lib" / name
+    old.parent.mkdir(parents=True)
+    old.write_text("old")
+    os.link(old, tmp_path / "snapshot")
+    monkeypatch.setattr(build, "_steps", lambda *args: None)
+    monkeypatch.setattr(build.subprocess, "run", lambda cmd, **kw: build.subprocess.CompletedProcess(cmd, 0, "", ""))
+    builder(tmp_path, {"OFFLINE_MAIN": "/x"})
+    assert not old.exists() and (tmp_path / "snapshot").read_text() == "old"
+
+
 def test_canary_frame_matches_anonymous_namespace():
     plain = "    #0 0x7f1 in csdebug_canary /x/csdebug/runtime/canary.cc:12"
     anon = "    #0 0x7f1 in (anonymous namespace)::csdebug_canary() /x/csdebug/runtime/canary.cc:12"

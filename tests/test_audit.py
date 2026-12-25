@@ -287,3 +287,12 @@ def test_rules_skip_a_carried_hit(tmp_path, monkeypatch):
     target.write_bytes(old.replace('reason = ""', 'reason = "r"').replace('who = ""', 'who = "B"').encode())
     assert audit.main(["--rules", "pkg"]) == 0
     assert target.read_text(encoding="utf-8").count("[[hit]]") == 1
+
+
+def test_match_looks_only_at_its_source():
+    runtime = Entry("p/A.cc", "ubsan", "m", 1, "real", "a reason", "Brent", "2026-12-17", source="runtime")
+    judged = e()
+    m = match([runtime, judged], Counter({K: 1}))
+    assert m.judged == {K: judged} and not m.orphans
+    assert match([runtime], Counter(), source="runtime").orphans == [runtime]
+    assert match([e()], Counter()).orphans == [e()]  # a static entry with no hit still is one

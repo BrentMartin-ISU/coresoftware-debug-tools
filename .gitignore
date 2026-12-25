@@ -3,3 +3,4 @@ config.local.toml
 __pycache__/
 docs/sweep/
 .superpowers/
+out/

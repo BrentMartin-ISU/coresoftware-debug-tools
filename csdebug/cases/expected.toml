@@ -39,7 +39,7 @@ rebuilds = "PID on intermediates (KFParticle usePID)"
 
 [streak_neighbor_wrap]
 flagged = false
-reason = "no bounds check on std::vector indexing among the enabled analyzer checks (a runtime check finds it: _GLIBCXX_ASSERTIONS or ASan)"
+reason = "no bounds check on std::array indexing among the enabled analyzer checks (a runtime check finds it: _GLIBCXX_ASSERTIONS or ASan)"
 rebuilds = "StreakSidebandFilter.cc:83 (size() where size() - 1 was needed)"
 
 [cut_carries_over]

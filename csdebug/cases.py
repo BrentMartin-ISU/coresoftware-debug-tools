@@ -44,7 +44,7 @@ def read_result() -> dict | None:
         return None
     try:
         result = json.loads(path.read_text(encoding="utf-8"))
-        result["ok"], result["release"], result["failed"]  # noqa: B018 (the fields the done-check reads)
+        _ = result["ok"], result["release"], result["failed"]  # the fields the done-check reads: a KeyError here
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise RuntimeError(f"cases result unreadable ({path}): {e}") from None
     return result
@@ -87,7 +87,9 @@ def run() -> int:
     expected = load_expected()
     files = sorted(p.name for p in CASES.glob("*.cc"))
     unmatched = sorted({f.removesuffix(".cc") for f in files} ^ set(expected))
-    diagnostics, _, _ = analyze(CASES, files, CHECKS, ".*", folder=build_folder())
+    release = stack.release()  # once: the stack's ana link can move during a run
+    env = stack.stack_env(release)
+    diagnostics, _, _ = analyze(CASES, files, CHECKS, ".*", folder=build_folder(), env=env)
     results = judge(expected, diagnostics)
     for r in results:
         if ok(r):
@@ -101,7 +103,7 @@ def run() -> int:
     bad = sum(not ok(r) for r in results) + len(unmatched)
     result = {
         "version": 1,
-        "release": stack.release(),
+        "release": release,
         "finished": datetime.now(UTC).isoformat(timespec="seconds"),
         "ok": not bad,
         "failed": sorted([r.case for r in results if not ok(r)] + unmatched),

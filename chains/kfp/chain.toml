@@ -1,0 +1,17 @@
+# The KFParticle production chain: silicon and TPC vertex finders, the TPC module/poly track chain, calo
+# clustering, track projection, GlobalVertexReco, then KFParticle. See chains/README.md.
+macro = "Fun4All_HF.C"
+source = "kfpcheck macros/Fun4All_HF.C and HF_selections.C at dev-tools 3d5efd152, plus csdebug's values and csdebug blocks"
+
+# Rebuilt with the runtime checks, in this order (Brent, 2026-12-14). The base libraries (phool, fun4all,
+# ffamodules, trackbase) stay the release's; their headers are still checked inside these packages.
+packages = [
+    "offline/packages/tpctrackreco",
+    "offline/packages/trackreco",
+    "offline/packages/tpc",
+    "offline/packages/PHGarfield",
+    "calibrations/tracking/NNScaleMap",
+    "offline/packages/globalvertex",
+    "offline/packages/CaloReco",
+    "offline/packages/KFParticle_sPHENIX",
+]

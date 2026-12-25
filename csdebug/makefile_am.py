@@ -3,8 +3,8 @@
 The sweep compiles every file with the CI job's generic flags (compile_commands.py). A package adds its own in
 AM_CPPFLAGS and AM_CXXFLAGS: defines, include folders of external packages, -fopenmp, `geant4-config --cflags`.
 cppflags() takes those it understands and reports the rest (per-target flags too), so a flag is never dropped
-silently. is_built() says whether a .cc is named in the Makefile.am at
-all; a file that is not is analysed but listed apart (it may no longer compile, and it never ships).
+silently. is_built() says whether a .cc is named in the Makefile.am, or found by its $(wildcard *.cc); a file that is
+not is analysed but listed apart (it may no longer compile, and it never ships).
 """
 
 import re
@@ -78,6 +78,62 @@ def cppflags(text: str, env: Mapping[str, str]) -> tuple[list[str], list[str]]:
     return flags, unknown
 
 
+SRCDIR = r"(?:\$[({]srcdir[)}]/)?"
+FILTER_OUT = re.compile(r"\$[({]filter-out\s+(?P<patterns>[^,]*),")
+COMMENT = re.compile(r"(?<!\\)#.*")  # make: an unescaped # starts a comment to the end of the line
+
+
+def clean(text: str) -> str:
+    """The Makefile.am as make reads it: continued lines joined, then comments removed (a comment ending in a
+    backslash continues onto the next line, so that line is part of the comment)."""
+    return COMMENT.sub("", text.replace("\\\n", " "))
+
+
+def _wildcards(text: str, extension: str) -> list[re.Match[str]]:
+    """Every $(wildcard *<extension>) that finds files of this kind, except one after a # on its line."""
+    found = re.finditer(rf"\$[({{]wildcard\s+{SRCDIR}\*{re.escape(extension)}[)}}]", text)
+    return [m for m in found if "#" not in _before(text, m)]
+
+
+def _before(text: str, wildcard: re.Match[str]) -> str:
+    """The wildcard's line up to the wildcard."""
+    return text[text.rfind("\n", 0, wildcard.start()) + 1 : wildcard.start()]
+
+
+def finds(text: str, extension: str) -> bool:
+    """The Makefile.am finds its files of this kind, $(wildcard $(srcdir)/*.cc), instead of listing them. Which of
+    them a $(filter-out ...) drops is worked out by is_built, for .cc."""
+    return bool(_wildcards(text, extension))
+
+
+def _matches(name: str, pattern: str) -> bool:
+    """A make pattern: a word with one % matches any text in its place; one without matches exactly."""
+    pattern = re.sub(rf"^{SRCDIR}", "", pattern)
+    head, percent, tail = pattern.partition("%")
+    return re.fullmatch(f"{re.escape(head)}.*{re.escape(tail)}", name) is not None if percent else name == pattern
+
+
+def _dropped(name: str, before: str) -> bool:
+    """A $(filter-out PATTERNS,...) whose text argument holds the wildcard drops the name. before: the wildcard's line
+    up to it; walking back, each bracket still unclosed there belongs to a call around the wildcard."""
+    closed = 0
+    for i in range(len(before) - 1, -1, -1):
+        if before[i] in ")}":
+            closed += 1
+        elif before[i] in "({":
+            if closed:
+                closed -= 1
+            elif i and (m := FILTER_OUT.match(before, i - 1)):  # no match before the comma: not in the text argument
+                if any(_matches(name, p) for p in m["patterns"].split()):
+                    return True
+    return False
+
+
 def is_built(name: str, text: str) -> bool:
-    """name (e.g. PHActsGSF.cc) appears in the Makefile.am as a whole file name, not inside a longer one."""
-    return re.search(rf"(?:^|[\s/=(]){re.escape(name)}(?=$|[\s\\)])", text, re.M) is not None
+    """name (e.g. PHActsGSF.cc) appears in the Makefile.am as a whole file name, not inside a longer one, or the
+    Makefile.am takes every .cc of its folder: one $(wildcard *.cc) is enough whose enclosing $(filter-out ...)
+    calls don't drop it."""
+    if any(not _dropped(name, _before(text, m)) for m in _wildcards(text, ".cc")):
+        return True
+    listed = FILTER_OUT.sub("", text)  # the names a filter-out drops are not names it lists
+    return re.search(rf"(?:^|[\s/=(]){re.escape(name)}(?=$|[\s\\)])", listed, re.M) is not None

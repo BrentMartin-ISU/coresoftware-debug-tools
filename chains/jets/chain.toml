@@ -1,0 +1,9 @@
+# Calorimeter jets, including BeamBackgroundFilterAndQA's StreakSidebandFilter (the presentation's
+# StreakSidebandFilter.cc:83 bug: the neighbour below phi bin 0 is read one past the end of the row). See chains/README.md.
+macro = "Fun4All_CaloJetProductionYear3.C"
+source = "sPHENIX-Collaboration/macros JetProduction/Fun4All_CaloJetProductionYear3.C at 7e430d10876d, plus csdebug's values and csdebug blocks"
+
+# Rebuilt with the runtime checks. Only the package holding the target bug; the rest of the chain is the release's.
+packages = [
+    "offline/packages/jetbackground",
+]

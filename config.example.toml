@@ -1,6 +1,7 @@
 # Copy to config.local.toml (git-ignored) and fill in what this machine needs. Every key is optional.
 
-# The sPHENIX release whose headers the analyzer reads (default ana.590).
+# The sPHENIX release whose headers the analyzer reads and that csdebug runtime runs on. Default: the stack's newest ana
+# release, whatever release the shell has. Set it to keep results comparable over weeks (new.12 works too).
 # SPHENIX_RELEASE = "ana.590"
 
 # A regular expression of private names (hosts, paths) that must never be committed; the scrub check reads it.

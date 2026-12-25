@@ -33,8 +33,16 @@ def test_override_variable(tmp_path, monkeypatch):
     assert settings.release(load_config()) == "ana.1"
 
 
-def test_release_default(tmp_path):
-    assert settings.release(load_config(tmp_path / "none.toml")) == settings.DEFAULT_RELEASE == "ana.590"
+def test_release_default_is_the_newest_ana(tmp_path):
+    stack = {"STACK": f"{tmp_path}/"}
+    assert settings.release(stack) == "ana"  # no link to read: the setup script knows this name too
+    ana = tmp_path / "release" / "release_ana"
+    (ana / "ana.592").mkdir(parents=True)
+    (ana / "ana").symlink_to("ana.592")
+    (tmp_path / "release" / "ana").symlink_to("release_ana/ana")
+    assert settings.release(stack) == "ana.592"
+    assert settings.release({**stack, "SPHENIX_RELEASE": "new.12"}) == "new.12"
+    assert settings.release({**stack, "SPHENIX_RELEASE": "ana"}) == "ana.592"  # the moving link is not a pin
 
 
 def test_stack_default_and_none(tmp_path):

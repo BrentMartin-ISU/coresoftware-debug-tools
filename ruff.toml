@@ -4,7 +4,9 @@ target-version = "py312"
 
 [lint]
 # F pyflakes (unused and undefined names), B bugbear (likely bugs), I import order, RUF059 unused unpacked variables
-select = ["F", "B", "I", "RUF059"]
+select = ["F", "B", "I", "RUF059", "S"]
+# S = security. Off: assert (tests), and starting programs by name without a shell (this tool's job).
+ignore = ["S101", "S603", "S607"]
 
 [lint.isort]
 known-first-party = ["csdebug"]

@@ -58,7 +58,58 @@ Each line: what goes wrong, when, and what to do about it. Remove a line when it
 - **The KFP baseline move can stop half done.** If both old and new files exist, the stop message names the two
   baselines even when only the last-run file conflicts; and if the second of the two moves fails, the first stays
   moved.
-- **`is_built` counts a name in a `#` comment of `Makefile.am` as built.** No real case today.
 - **`--stub` appends in place, not atomically.** An interrupted write can leave a half entry; the next load then names
   the bad entry.
 - **The slow sweep test writes its baseline inside its temporary clone.** Harmless (the clone is thrown away).
+
+## Building and testing on the cluster
+
+- **The venv's Python needs the stack sourced.** `install.py` makes `.venv` from the stack's Python 3.13 with
+  `--copies`, but `libpython3.13.so.1.0` stays in the stack, so `.venv/bin/python` (and `pytest`, `csdebug`) fail with
+  "cannot open shared object file" in a fresh shell. Do: source `sphenix_setup.sh -n <release>` first. Fix: say so in
+  the README's Tests section and in `install.py`'s closing lines, or set the library path in the venv's activate.
+- **The stack's `PYTHONPATH` breaks pytest in the venv.** Once the stack is sourced, its `site-packages` comes before
+  the venv's, and `python -m pytest` dies at start loading the `pytest11` entry point `platformdirs.pytest_plugin`
+  (`ModuleNotFoundError`), so no test runs. Do: `unset PYTHONPATH` after sourcing the stack (the fast suite then
+  passes, 227 tests, checked 2026-12-14). Fix: have `install.py` and the README do it, or run the tests with `python -I`
+  / `-E`. Not checked yet: whether `csdebug runtime` and the `stack` tests need the stack's `PYTHONPATH` for ROOT.
+
+- **Fixed 2026-12-14: the stack's `config.site` overwrote the pass's flags.** `CONFIG_SITE` (in the stack's `etc/`)
+  sets `CXXFLAGS="-g -O2 -std=c++20"` and `LDFLAGS='-Wl,--enable-new-dtags'` outright, and configure reads it after the
+  environment, so every package was built without `-fsanitize=undefined` (0 `__ubsan` symbols); only the canary, built
+  apart, had the checks, so "canary reported" and "library: ours" held for a run that checked nothing. Fix: the pass
+  writes `<pass folder>/config.site` (the stack's, then its own flags) and points `CONFIG_SITE` at it, and each
+  installed library must call `__ubsan_handle_*` or the build stops. Runs before this fix say nothing about the
+  packages; both chains have been rerun since. Watch: the
+  packages build with `-Werror`, and `-O1` with UBSan may warn where `-O2` didn't.
+
+## Runtime analyzer: the recoverable assertions (`csdebug_assert.h`, 2026-12-14)
+
+UBSan can't see a `std::array` or `std::vector` read one past the end through `operator[]` (its `bounds` check
+allows index `size()` when only a reference is taken; checked with the stack's GCC 14.2 on a small program; the
+`jets` rerun of 2026-12-14, with the checks really in the package, agrees). Plain `-D_GLIBCXX_ASSERTIONS`
+sees it but aborts at the first failure. The ubsan pass now carries the assertions in a form that reports and goes
+on (see the design, "Next" item 1). Open:
+
+- **A report's own location is the libstdc++ header,** not the package: `.../c++/14.2.0/array:208:1: runtime error:
+  libstdc++ assertion ...`. The line in the package is the first frame inside it. A report parser that groups by the
+  report line puts every assertion in "outside"; it has to take the first frame in a checked package instead.
+  Done 2026-12-14: `csdebug/runtime/report.py` does (Task 1).
+- **Frames are not named before UBSan's own first report.** Until then they read `<null> (<library>+0x1199)`;
+  `addr2line -f -C -i -e <library> <offset - 1>` names them. In a chain the canary reports first, so package frames are
+  named (checked 2026-12-23, `jets`); only a program without the canary is affected.
+- **One report per call site, not per event.** A bug that fires every event is one line; the count of firings is not
+  kept. Add a counter per site, written at exit, if the counts matter.
+- **Only code compiled in the checked packages is checked.** A container read inside a release library (an unchecked
+  package) is not seen, as with UBSan.
+- **Fixed 2026-12-23: the call site's inlined frames were lost.** `__sanitizer_symbolize_pc` returns one string per
+  inlined function and the handler printed only the first, so the `jets` report was placed at
+  `BeamBackgroundFilterAndQA::ApplyFilters` instead of `StreakSidebandFilter::ApplyFilter` (inlined there). It prints
+  them all now; the stack test `test_assertion_names_the_inlined_function` keeps it.
+- **UBSan's vptr check reports `findNode::getClass` in every package** (`phool/getClass.h:41` downcast and `:44`
+  member call: the node is a `PHIODataNode<PHObject>` cast to `PHIODataNode<T>`). The framework's own pattern, from a
+  release header, so it repeats in each checked package and buries the rest. Decide: a UBSan suppression for
+  `getClass.h` (`suppressions=` in `UBSAN_OPTIONS`) or `-fno-sanitize=vptr`, or report it once as a framework finding.
+  Done 2026-12-14, the report side: `report.quiet` counts them under the rule `phool getClass cast` (only those two
+  messages, at `getClass.h`, for a `PHDataNode`/`PHIODataNode` type) and keeps them out of the rows. The checks still
+  run: a suppression or `-fno-sanitize=vptr` would also hide a real wrong cast elsewhere.

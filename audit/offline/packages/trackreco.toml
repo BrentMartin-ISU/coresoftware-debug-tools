@@ -117,3 +117,58 @@ verdict = "false-alarm"
 reason = "Loop at :88 needs nItems>0 with maxNItems==0; items are only added via append (:150-158) that grows, so nItems<=maxNItems always."
 who = "Claude (draft)"
 date = "2026-12-13"
+
+[[hit]]
+source = "runtime"
+file = "offline/packages/trackreco/ActsPropagator.cc"
+check = "ubsan"
+message = "member call on null pointer of type 'struct ActsGeometry'"
+count = 1
+verdict = "real"
+reason = "null ActsGeometry: PHActsVertexPropagator::process_event (PHActsVertexPropagator.cc:43) builds 'ActsPropagator propagator;' with the default constructor, so m_geometry is nullptr, and makeTrackParams (called at :61) dereferences it here (m_geometry->geometry().getGeoContext()); undefined behaviour on every track. The other propagator in the file (:177) passes m_tGeometry; fix: 'ActsPropagator propagator(m_tGeometry);'"
+who = "Claude (draft)"
+date = "2026-12-14"
+
+[[hit]]
+source = "runtime"
+file = "offline/packages/trackreco/ActsPropagator.cc"
+check = "ubsan"
+message = "member access within null pointer of type 'struct ActsGeometry'"
+count = 1
+verdict = "real"
+reason = "null ActsGeometry: PHActsVertexPropagator::process_event (PHActsVertexPropagator.cc:43) builds 'ActsPropagator propagator;' with the default constructor, so m_geometry is nullptr, and makeTrackParams (called at :61) dereferences it here (m_geometry->geometry().getGeoContext()); undefined behaviour on every track. The other propagator in the file (:177) passes m_tGeometry; fix: 'ActsPropagator propagator(m_tGeometry);'"
+who = "Claude (draft)"
+date = "2026-12-14"
+
+[[hit]]
+source = "runtime"
+file = "offline/packages/trackreco/ActsPropagator.cc"
+check = "ubsan"
+message = "reference binding to null pointer of type 'struct ActsTrackingGeometry'"
+count = 1
+verdict = "real"
+reason = "null ActsGeometry: PHActsVertexPropagator::process_event (PHActsVertexPropagator.cc:43) builds 'ActsPropagator propagator;' with the default constructor, so m_geometry is nullptr, and makeTrackParams (called at :61) dereferences it here (m_geometry->geometry().getGeoContext()); undefined behaviour on every track. The other propagator in the file (:177) passes m_tGeometry; fix: 'ActsPropagator propagator(m_tGeometry);'"
+who = "Claude (draft)"
+date = "2026-12-14"
+
+[[hit]]
+source = "runtime"
+file = "offline/packages/trackreco/ActsPropagator.cc"
+check = "ubsan"
+message = "member call on null pointer of type 'struct ActsTrackingGeometry'"
+count = 1
+verdict = "real"
+reason = "null ActsGeometry: PHActsVertexPropagator::process_event (PHActsVertexPropagator.cc:43) builds 'ActsPropagator propagator;' with the default constructor, so m_geometry is nullptr, and makeTrackParams (called at :61) dereferences it here (m_geometry->geometry().getGeoContext()); undefined behaviour on every track. The other propagator in the file (:177) passes m_tGeometry; fix: 'ActsPropagator propagator(m_tGeometry);'"
+who = "Claude (draft)"
+date = "2026-12-14"
+
+[[hit]]
+source = "runtime"
+file = "offline/packages/trackreco/ActsPropagator.cc"
+check = "ubsan"
+message = "member access within null pointer of type 'struct ActsTrackingGeometry'"
+count = 1
+verdict = "real"
+reason = "null ActsGeometry: PHActsVertexPropagator::process_event (PHActsVertexPropagator.cc:43) builds 'ActsPropagator propagator;' with the default constructor, so m_geometry is nullptr, and makeTrackParams (called at :61) dereferences it here (m_geometry->geometry().getGeoContext()); undefined behaviour on every track. The other propagator in the file (:177) passes m_tGeometry; fix: 'ActsPropagator propagator(m_tGeometry);'"
+who = "Claude (draft)"
+date = "2026-12-14"

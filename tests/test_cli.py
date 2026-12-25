@@ -10,7 +10,7 @@ def test_subcommands_listed(capsys):
         cli.main(["--help"])
     assert exit.value.code == 0
     out = capsys.readouterr().out
-    for sub in ("sweep", "cases", "audit", "writeup", "scrub"):
+    for sub in ("sweep", "cases", "audit", "writeup", "scrub", "runtime", "full"):
         assert sub in out, sub
 
 

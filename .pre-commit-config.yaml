@@ -20,3 +20,10 @@ repos:
         language: python
         additional_dependencies: ["ruff==0.17.7"]
         types: [python]
+      - id: basedpyright
+        name: basedpyright (type check; the whole project, since types cross files)
+        entry: basedpyright
+        language: python
+        additional_dependencies: ["basedpyright==1.40.2", "pytest==9.2.0"]
+        types: [python]
+        pass_filenames: false

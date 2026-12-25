@@ -351,6 +351,18 @@ def test_markdown_is_escaped(f):
     assert "f5<int>" in text and "f6<int>" not in text and "std::outside" not in text
 
 
+def test_quieted_counts_are_added_up(f):
+    f.result("d/M.C", quieted={"canary": 1, "phool node cast": 2})
+    f.result("d/N.C", quieted={"canary": 1})
+    f.result("d/Old.C")  # a result.json from before the counts were kept
+    assert "\nquieted: canary: 2, phool node cast: 2\n" in f.report()
+
+
+def test_nothing_quieted_is_not_mentioned(f):
+    f.result("d/M.C", quieted={})
+    assert "quieted" not in f.report()
+
+
 def test_something_was_cut(f):
     f.result("d/M.C", cut=True, capped=True)
     assert "- `d/M.C`: ran: 100 events; logs cut; reports capped" in f.report()

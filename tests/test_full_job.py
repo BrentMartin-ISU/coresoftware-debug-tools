@@ -190,6 +190,7 @@ def test_run_job_writes_a_result(tmp_path, monkeypatch):
     (finding,) = got["findings"]
     assert (finding["file"], finding["line"]) == ("pkg/A.cc", 4)
     assert got["rows"] == [{"count": 1, "modules": [], "suspect": True, "lines": [4]}]
+    assert got["quieted"] == {"canary": 1}
     assert got["capped"] is False and got["cut"] is False and got["seconds"] >= 0
     start = str(Path(job.__file__).parents[1] / "runtime" / "start.C")
     assert seen["command"] == ["root.exe", "-b", "-q", start, f'{spec.macro}(100, "x")']

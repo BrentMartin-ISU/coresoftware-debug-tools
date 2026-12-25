@@ -48,6 +48,7 @@ class Result(NamedTuple):  # what the report reads of a result.json
     rows: list[dict]  # parallel to findings
     cut: bool
     capped: bool
+    quieted: dict[str, int]  # reports taken out as known noise, by rule
 
 
 class Macro(NamedTuple):
@@ -146,6 +147,7 @@ def _result(path: Path) -> Result:
         rows=rows,
         cut=bool(data.get("cut")),
         capped=bool(data.get("capped")),
+        quieted={str(k): int(v) for k, v in data.get("quieted", {}).items()},
     )
 
 
@@ -367,6 +369,14 @@ def _to_come(merged: Merged) -> str:
     return f"{count} of {_many(total, 'macro')} still to come" if count and merged.build is not None else ""
 
 
+def _quieted(merged: Merged) -> str:
+    """How many reports each noise rule took out over all macros, as a line; empty when none did."""
+    counts = Counter[str]()
+    for macro in merged.macros:
+        counts.update(macro.result.quieted if macro.result else {})
+    return "quieted: " + ", ".join(f"{_md(name)}: {n}" for name, n in sorted(counts.items())) if counts else ""
+
+
 def _finding_lines(one: Found) -> list[str]:
     f = one.finding
     also = ", ".join(str(n) for n in sorted(one.lines - {f.line}))
@@ -469,6 +479,8 @@ def markdown(merged: Merged) -> str:
         return "\n".join([*lines, *_failed_build(merged)]) + "\n"
     if to_come := _to_come(merged):
         lines += [to_come, ""]
+    if quieted := _quieted(merged):
+        lines += [quieted, ""]
     lines += [f"- {note}" for note in merged.notes] + ([""] if merged.notes else [])
     lines += _findings_section(merged.findings)
     lines += ["## Macros", "", *map(_macro_line, merged.macros), ""]

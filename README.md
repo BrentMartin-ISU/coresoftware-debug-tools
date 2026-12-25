@@ -142,7 +142,8 @@ csdebug full report [RUN]         # the report of the newest run, or of a run id
 The report is `runs/<time>/report.md` (to read) and `findings.json` (for tools): findings, new ones first, then what
 each macro did and what each package's run showed. A run writes it itself when it ends. `csdebug full report` before
 then says how many macros are still to come. `--final` says the run is over, so a macro without a result is `lost`.
-"New" means: without a verdict, and not in the report of the last full run.
+"New" means: without a verdict, and not in the report of the last full run. `quieted` counts the reports left out as
+known noise, by rule (`NOISE` in [csdebug/runtime/report.py](csdebug/runtime/report.py) says why for each).
 
 `csdebug full report RUN --stub` adds an empty entry to `audit/` for every finding without one; write the verdicts
 there (see [audit/README.md](audit/README.md)). A finding outside every package is listed, not written.

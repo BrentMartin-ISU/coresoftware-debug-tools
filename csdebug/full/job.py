@@ -194,9 +194,11 @@ def _run(spec: JobSpec, work: Path, result: dict) -> None:
     for text in ubsan:
         reports.extend(report.parse_ubsan(text))
     roots = run.roots_of(source, checked)._replace(checkout=str(Path(spec.prefix).resolve()))
-    rows = report.group(report.quiet(reports)[0], roots, set(built["mixed"]))
+    kept, quieted = report.quiet(reports)
+    rows = report.group(kept, roots, set(built["mixed"]))
     result["findings"] = to_json([row.finding for row in rows])["findings"]
     result["rows"] = [row.to_json() for row in rows]
+    result["quieted"] = dict(quieted)
     # every package, for a module whose base class is in one that failed to build; the checked first
     classes = layout.module_classes(source, list(dict.fromkeys([*checked, *built["packages"]])))
     libraries = {p: layout.libraries(source, p) for p in checked}
@@ -208,7 +210,7 @@ def _run(spec: JobSpec, work: Path, result: dict) -> None:
 def run_job(spec: JobSpec) -> int:
     """0 whenever result.json was written, whatever happened to the macro."""
     result = {"name": spec.name, "status": "failed", "reason": "", "events": 0, "asked": spec.events, "seconds": 0}
-    result |= {"peak_mib": 0, "capped": False, "cut": False, "packages": {}, "rows": [], "findings": []}
+    result |= {"peak_mib": 0, "capped": False, "cut": False, "packages": {}, "rows": [], "findings": [], "quieted": {}}
     started = time.monotonic()
     try:
         out = Path(spec.out)

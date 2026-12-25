@@ -23,12 +23,14 @@ tags = {}
 
 [[macro]]
 path = "JetProduction/Fun4All_JetSkimmedProductionYear3.C"
+memory_mib = 4096
 main = true
 input = "auau"
 args = { nEvents = "{events}", fname = "{file:DST_CALOFITTING}" }
 
 [[macro]]
 path = "detectors/sPHENIX/Fun4All_G4_sPHENIX.C"
+memory_mib = 10240
 main = true
 args = { nEvents = "{events}" }
 
@@ -36,6 +38,7 @@ args = { nEvents = "{events}" }
 
 [[macro]]
 path = "CaloProduction/Fun4All_JetSkimmedProductionYear2.C"
+memory_mib = 4096
 input = "auau"
 [macro.args]
 nEvents = "{events}"
@@ -45,21 +48,25 @@ fname_sepd = "{file:DST_SEPD_RAW}"
 
 [[macro]]
 path = "CaloProduction/Fun4All_Fitting.C"
+memory_mib = 4096
 input = "auau-triggered"
 args = { nEvents = "{events}", inlist = "{list:DST_TRIGGERED_EVENT}" }
 
 [[macro]]
 path = "CaloProduction/Fun4All_HCalCosmics.C"
+memory_mib = 4096
 input = "pp"
 args = { nEvents = "{events}", fname = "{file:DST_TRIGGERED_EVENT_seb16}" } # seb16 holds both HCals
 
 [[macro]]
 path = "DataOverlayProduction/Fun4All_PrepDataFitting.C"
+memory_mib = 4096
 input = "auau-triggered"
 args = { nEvents_gen = 100, nEvents_prepared_data = "{events}", inlist = "{list:DST_TRIGGERED_EVENT}" }
 
 [[macro]]
 path = "BcoLumiProduction/Fun4All_BcoLumi.C"
+memory_mib = 4096
 input = "pp"
 events = 1000
 args = { nEvents = "{events}" }
@@ -67,6 +74,7 @@ lists = { "gl1daq.list" = "raw:GL1" }
 
 [[macro]]
 path = "BcoQA/Fun4All_Gl1QA.C"
+memory_mib = 4096
 input = "pp"
 events = 1000
 args = { nEvents = "{events}" }
@@ -74,12 +82,14 @@ lists = { "gl1daq.list" = "raw:GL1" }
 
 [[macro]]
 path = "MvtxProduction/Fun4All_Mvtx_hot_pixel_masking.C"
+memory_mib = 4096
 events = 1000
 args = { nEvents = "{events}", run_number = 84389 } # finds that run's MVTX calibration files itself
 reviewed = "makes its folder in the job's own; its popen only lists files"
 
 [[macro]]
 path = "calibrations/calo/emcal_calib_year2/Fun4All_EMCal.C"
+memory_mib = 4096
 input = "pp"
 reviewed = "its Exec appends to DONE.txt in the job's folder"
 [macro.args]
@@ -89,6 +99,7 @@ calib_fname = "/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CEMC_calib_
 
 [[macro]]
 path = "calibrations/mbd/MBDTRKZ/Fun4All_MBD_TrackVertex.C"
+memory_mib = 4096
 input = "pp"
 [macro.args]
 nEvents = "{events}"
@@ -97,9 +108,9 @@ calofilename = "{file:DST_CALOFITTING}"
 
 [[macro]]
 path = "TrackingProduction/Fun4All_PRDF_SAseed_run3pp.C"
+memory_mib = 12288
 input = "raw"
 hours = 4
-memory_mib = 16384
 args = { nEvents = "{events}" }
 reviewed = "the parameter with an absolute default has no name and isn't used"
 [macro.lists]

@@ -1,9 +1,9 @@
 """UBSan and libstdc++ assertion reports, read from a run's logs, turned into findings grouped by package.
 
 parse_ubsan reads the reports (a "path:line:col: runtime error: message" line, then its "#N 0x... in ..." frames;
-the vptr check's memory dump and notes between them are skipped). quiet takes out the reports that say nothing about
-the checked code, each counted under its rule's name so nothing is dropped silently. group places each remaining
-report in the package whose code made it and folds repeats into one row.
+of the vptr check's lines between them only the object's real type is kept). quiet takes out the reports that say
+nothing about the checked code, each counted under its rule's name so nothing is dropped silently. group places each
+remaining report in the package whose code made it and folds repeats into one row.
 
 Where a report lands: its own location when that is in a checked package (the checkout, or a header the package
 installs, read through the install prefix or the release); else the first frame in a checked package (an assertion's
@@ -25,6 +25,7 @@ FRAME = re.compile(
     r"(?:(?P<path>/\S+?):(?P<line>\d+)(?::(?P<col>\d+))?"
     r"|(?P<module>\((?:<unknown module>|[^()\s]+\+0x[0-9a-fA-F]+)\))(?: \(BuildId: [0-9a-fA-F]+\))?)$"
 )
+REAL_TYPE = re.compile(r"^0x[0-9a-fA-F]+: note: object is of type '(?P<type>.+)'$")  # the vptr check's note
 ADDRESS = re.compile(r"0x[0-9a-fA-F]+")
 LOADED_VALUE = re.compile(r"\bload of value -?\d+")  # the garbage read changes run to run; the finding does not
 MODULE = re.compile(r"(\w+)::(?:process_event|InitRun|End)\(")
@@ -39,6 +40,7 @@ class Report:
     col: int
     message: str
     frames: tuple[Note, ...]  # a frame's message is its function; path "" when the frame names no file
+    real: str = ""  # the type the vptr check found at the address; "" when it named none
 
 
 class Rule(NamedTuple):
@@ -46,7 +48,14 @@ class Rule(NamedTuple):
     why: str
     path: re.Pattern[str]  # searched in the report's own file
     message: re.Pattern[str]  # searched in its (normalised) message
+    real: re.Pattern[str] = re.compile("")  # searched in the object's real type
 
+
+NODE_CAST = r"(?:downcast of|member call on) address 0xADDR which does not point to an object of type '{}'$"
+NODE_WHY = (
+    "phool makes most nodes as PH(IO)DataNode<PHObject> and code casts them to the type it wants (or back) on purpose; "
+    "the object is a data node, so only the template argument differs. What the node holds is not checked"
+)
 
 NOISE = (
     Rule(
@@ -60,9 +69,21 @@ NOISE = (
         "phool/getClass.h static_casts every I/O node to PHIODataNode<TObject> on purpose (its comment says why); "
         "the vptr check reports that cast and the member call after it at every getClass of an I/O node",
         re.compile(r"/phool/getClass\.h$"),
-        re.compile(
-            r"(?:downcast of|member call on) address 0xADDR which does not point to an object of type 'PH(?:IO)?DataNode'$"
-        ),
+        re.compile(NODE_CAST.format("PH(?:IO)?DataNode")),
+    ),
+    Rule(
+        "phool node cast",
+        NODE_WHY,
+        re.compile(""),
+        re.compile(NODE_CAST.format("PHDataNode")),
+        re.compile(r"^PH(?:IO)?DataNode<"),
+    ),
+    Rule(  # a PHDataNode is no PHIODataNode: that cast is still reported
+        "phool node cast",
+        NODE_WHY,
+        re.compile(""),
+        re.compile(NODE_CAST.format("PHIODataNode")),
+        re.compile(r"^PHIODataNode<"),
     ),
 )
 
@@ -107,17 +128,22 @@ def parse_ubsan(text: str) -> list[Report]:
     reports: list[Report] = []
     head: re.Match[str] | None = None
     frames: list[Note] = []
+    real = ""
 
     def close() -> None:
         if head:
             reports.append(
-                Report(head["path"], int(head["line"]), int(head["col"]), _message(head["message"]), tuple(frames))
+                Report(
+                    head["path"], int(head["line"]), int(head["col"]), _message(head["message"]), tuple(frames), real
+                )
             )
 
     for line in text.splitlines():
         if report := REPORT.match(line):
             close()
-            head, frames = report, []
+            head, frames, real = report, [], ""
+        elif note := REAL_TYPE.match(line):
+            real = note["type"]
         elif head and (frame := FRAME.match(line)):
             frames.append(_frame(frame))
     close()
@@ -129,7 +155,14 @@ def quiet(reports: list[Report]) -> tuple[list[Report], Counter[str]]:
     kept: list[Report] = []
     counts: Counter[str] = Counter()
     for report in reports:
-        rule = next((r for r in NOISE if r.path.search(report.file) and r.message.search(report.message)), None)
+        rule = next(
+            (
+                r
+                for r in NOISE
+                if r.path.search(report.file) and r.message.search(report.message) and r.real.search(report.real)
+            ),
+            None,
+        )
         if rule:
             counts[rule.name] += 1
         else:

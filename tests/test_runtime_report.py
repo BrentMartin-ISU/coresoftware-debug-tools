@@ -6,6 +6,8 @@ dump) with made-up paths: /x/co is the checkout, /x/install the pass's install p
 
 from pathlib import Path
 
+import pytest
+
 from csdebug.clang_tidy import Note
 from csdebug.runtime.report import Report, Roots, group, module_of, package_of, parse_ubsan, quiet
 
@@ -124,6 +126,53 @@ def test_quiet_keeps_other_getclass_reports():
     kept, counts = quiet(parse_ubsan(text))
     assert len(kept) == 1
     assert not counts
+
+
+def node_cast(message: str, note: str) -> str:
+    return f"/x/co/offline/QA/A.cc:63:47: runtime error: {message}\n{note}\n    #0 0x1 in A::InitRun() /x/co/offline/QA/A.cc:63\n"
+
+
+DOWNCAST = "downcast of address 0x0000aaaa0001 which does not point to an object of type '{}'"
+MEMBER_CALL = "member call on address 0x0000aaaa0001 which does not point to an object of type '{}'"
+IS = "0x0000aaaa0001: note: object is of type '{}'"
+
+
+@pytest.mark.parametrize(
+    ("message", "wanted", "real"),
+    [
+        (DOWNCAST, "PHIODataNode", "PHIODataNode<PHObject>"),
+        (MEMBER_CALL, "PHDataNode", "PHIODataNode<PHObject>"),
+        (DOWNCAST, "PHDataNode", "PHDataNode<SvtxAlignmentStateMap>"),
+    ],
+)
+def test_quiet_counts_a_cast_between_node_types_in_any_file(message: str, wanted: str, real: str):
+    kept, counts = quiet(parse_ubsan(node_cast(message.format(wanted), IS.format(real))))
+    assert not kept
+    assert counts == {"phool node cast": 1}
+
+
+@pytest.mark.parametrize(
+    ("message", "note"),
+    [
+        (DOWNCAST.format("PHIODataNode"), IS.format("PHDataNode<PHObject>")),  # it has no I/O members
+        (DOWNCAST.format("PHIODataNode"), IS.format("PHCompositeNode")),  # a node, but it holds no data
+        (DOWNCAST.format("PHDataNode"), IS.format("TpcRawHitContainerv3")),
+        (DOWNCAST.format("SvtxTrack_v4"), IS.format("PHIODataNode<PHObject>")),
+        (MEMBER_CALL.format("PHDataNode"), "0x0000aaaa0001: note: object has invalid vptr"),  # freed or garbage
+        (MEMBER_CALL.format("PHDataNode"), ""),
+        ("member call on null pointer of type 'PHDataNode'", ""),
+    ],
+)
+def test_quiet_keeps_every_other_wrong_cast(message: str, note: str):
+    kept, counts = quiet(parse_ubsan(node_cast(message, note)))
+    assert len(kept) == 1
+    assert not counts
+
+
+def test_a_note_belongs_to_its_own_report():
+    noted = node_cast(DOWNCAST.format("PHDataNode"), IS.format("PHDataNode<PHObject>"))
+    kept, counts = quiet(parse_ubsan(noted + node_cast(DOWNCAST.format("PHDataNode"), "")))
+    assert (len(kept), counts) == (1, {"phool node cast": 1})
 
 
 def test_group_counts_repeats():
